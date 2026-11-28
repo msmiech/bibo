@@ -18,6 +18,7 @@ add_executable(bibo_tests
 	unit/FoliageTest.cpp
 	unit/FurTest.cpp
 	unit/GameRulesTest.cpp
+	unit/GroundFogTest.cpp
 	unit/InputTest.cpp
 	unit/MathTest.cpp
 	unit/MusicTest.cpp
@@ -40,6 +41,7 @@ add_executable(bibo_tests
 	# Need an OpenGL 4.3 context, skipped if there is none (e.g. no display)
 	gl/CameraTest.cpp
 	gl/ControlsTest.cpp
+	gl/GroundFogRenderTest.cpp
 	gl/ModelTest.cpp
 	gl/SceneTest.cpp
 	gl/ShaderTest.cpp

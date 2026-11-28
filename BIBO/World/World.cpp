@@ -8,6 +8,7 @@
 
 #include "../Render/RenderUtil.hpp"
 #include "../Util/Console.hpp"
+#include "GroundFogRenderer.hpp"
 #include "MaterialTextures.hpp"
 #include "Parallel.hpp"
 #include "SkyRenderer.hpp"
@@ -90,6 +91,7 @@ World::World(const aiScene& track, glm::vec2 start, glm::vec2 start_direction,
       std::make_unique<VegetationRenderer>(VegetationDetail(detail_level_));
   water_ = std::make_unique<WaterRenderer>();
   snow_ = std::make_unique<SnowRenderer>(low_detail_ ? 2500 : 16000);
+  ground_fog_renderer_ = std::make_unique<GroundFogRenderer>();
   CreateWorldMap();
 }
 
@@ -101,13 +103,14 @@ World::~World() {
 
 void World::CreateWorldMap() {
   // Top view of the island: the height of the ground, the top of the cave roofs
-  // (no snow below) and the coast (foam)
+  // (no snow below), the coast (foam) and how much ground fog lies there
   const int size = low_detail_ ? 256 : 512;
   Box bounds = generator_->GetBounds();
   world_map_origin_ = glm::vec2(bounds.minimum.x, bounds.minimum.z);
   world_map_size_ = std::max(bounds.maximum.x - bounds.minimum.x,
                              bounds.maximum.z - bounds.minimum.z);
   std::vector<glm::vec4> texels(static_cast<std::size_t>(size) * size);
+  std::vector<float> inlands(texels.size());
   ParallelFor(size, [&](int row) {
     for (int column = 0; column < size; ++column) {
       glm::vec2 position =
@@ -118,11 +121,34 @@ void World::CreateWorldMap() {
       float inland, cliff;
       generator_->Coast(position, inland, cliff);
       float coastal = 1.0f - glm::smoothstep(8.0f, 40.0f, std::abs(inland));
-      texels[static_cast<std::size_t>(row) * size + column] =
+      std::size_t index = static_cast<std::size_t>(row) * size + column;
+      texels[index] =
           glm::vec4(generator_->Height(position),
                     generator_->CaveRoofTop(position), coastal, 0.0f);
+      inlands[index] = inland;
     }
   });
+  // The top of the ground fog: it gathers where the ground is lower than around
+  // it, level over the lowest ground close by (smoothed)
+  auto cells = [&](float distance) {
+    return std::max(
+        1, static_cast<int>(std::round(distance * static_cast<float>(size) /
+                                       world_map_size_)));
+  };
+  std::vector<float> heights(texels.size());
+  for (std::size_t i = 0; i < texels.size(); ++i) {
+    heights[i] = std::max(texels[i].r, generator_->GetSeaLevel());
+  }
+  std::vector<float> surroundings =
+      GroundFog::Surroundings(heights, size, cells(24.0f));
+  std::vector<float> lowest = GroundFog::Surroundings(
+      GroundFog::Lowest(heights, size, cells(6.0f)), size, cells(4.0f));
+  for (std::size_t i = 0; i < texels.size(); ++i) {
+    float amount =
+        GroundFog::Amount(heights[i], surroundings[i], inlands[i],
+                          generator_->GetSeaLevel(), texels[i].g > texels[i].r);
+    texels[i].a = GroundFog::Top(lowest[i], amount);
+  }
   glGenTextures(1, &world_map_);
   glBindTexture(GL_TEXTURE_2D, world_map_);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, size, size, 0, GL_RGBA, GL_FLOAT,
@@ -138,6 +164,7 @@ void World::Update(float time_delta, glm::vec3 camera, glm::vec3 bear,
                    const std::vector<FoliageInteraction::Body>& bodies) {
   time_ += time_delta;
   foliage_.Update(time_delta, bodies, camera);
+  ground_fog_.Update(time_delta, bodies, bear);
   streamer_->Update(camera, bear);
   for (const WorldStreamer::MeshUpdate& update : streamer_->TakeMeshUpdates()) {
     terrain_->Apply(update, time_);
@@ -189,12 +216,24 @@ void World::FillFrameUniforms(render::FrameUniforms& uniforms) const {
   uniforms.wind = glm::vec4(atmosphere_.wind_direction,
                             atmosphere_.wind_strength * gusts, 0.0f);
   foliage_.FillFrameUniforms(uniforms);
+  ground_fog_.FillFrameUniforms(uniforms);
   uniforms.world_map =
       glm::vec4(world_map_origin_, world_map_size_, generator_->GetSeaLevel());
   uniforms.shadow_settings.y = atmosphere_.fog_sun_scattering;
 }
 
-void World::PrepareFrame() { sky_->Update(); }
+void World::PrepareFrame() {
+  sky_->Update();
+  ground_fog_renderer_->Step(ground_fog_, world_map_);
+}
+
+void World::BindGroundFog() const {
+  sky_->Bind();
+  ground_fog_renderer_->Bind();
+  glActiveTexture(GL_TEXTURE0 + render::texture_unit::kWorldMap);
+  glBindTexture(GL_TEXTURE_2D, world_map_);
+  glActiveTexture(GL_TEXTURE0);
+}
 
 void World::BindTextures() const {
   materials_->Bind();

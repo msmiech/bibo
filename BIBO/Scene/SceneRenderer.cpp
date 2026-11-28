@@ -179,6 +179,11 @@ void SceneRenderer::FillFrameUniforms(render::FrameUniforms& uniforms) {
 
 void SceneRenderer::PrepareFrame() { world_.PrepareFrame(); }
 
+bool SceneRenderer::BindGroundFog() {
+  world_.BindGroundFog();
+  return true;
+}
+
 void SceneRenderer::UploadBear() {
   UploadSkin(actors_.GetBear().GetCharacter(), *bear_renderer_, bear_uploaded_);
 }

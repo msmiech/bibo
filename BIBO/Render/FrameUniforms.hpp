@@ -34,6 +34,12 @@ struct FrameUniforms {
   glm::vec4 viewport = glm::vec4(1.0f);
   glm::vec4 world_map = glm::vec4(0.0f);
   glm::vec4 shadow_settings = glm::vec4(0.0f);
+  // Mist low over the ground (world::GroundFog), x: extinction per unit (0: no
+  // ground fog), y: height of the layer, z: distance it is drawn to
+  glm::vec4 ground_fog = glm::vec4(0.0f);
+  // The field of the stirred up ground fog, xy: world position (xz) of its
+  // corner, z: its size, w: 1 / size
+  glm::vec4 ground_fog_field = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
   // xyz: center of the body, w: its radius
   glm::vec4 foliage_interactors[kMaxFoliageInteractors] = {};
   // x: how far the plants are pushed aside (1: fully), yz: motion (xz, 1:
@@ -41,7 +47,7 @@ struct FrameUniforms {
   glm::vec4 foliage_pushes[kMaxFoliageInteractors] = {};
 };
 static_assert(sizeof(FrameUniforms) ==
-                  8 * 64 + 12 * 16 + 2 * kMaxFoliageInteractors * 16,
+                  8 * 64 + 14 * 16 + 2 * kMaxFoliageInteractors * 16,
               "FrameUniforms must match the uniform block Frame (std140)");
 
 /**

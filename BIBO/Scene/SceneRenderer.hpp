@@ -52,6 +52,7 @@ class SceneRenderer : public render::RenderableScene {
   void PrepareFrame() override;
   void DrawShadowCasters(const render::ShadowCascade& cascade) override;
   void DrawMain(const render::RenderSettings& settings) override;
+  bool BindGroundFog() override;
 
   /**
    * Only the objects of the track and the bear with the given shader (e.g.

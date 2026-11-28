@@ -59,6 +59,10 @@
 				<input type="checkbox" data-checked="transparency"/>
 			</label>
 			<label class="row">
+				<span class="label">Ground fog</span>
+				<input type="checkbox" data-checked="ground_fog"/>
+			</label>
+			<label class="row">
 				<span class="label">Bilinear texture filtering</span>
 				<input type="checkbox" data-checked="bilinear_filtering"/>
 			</label>

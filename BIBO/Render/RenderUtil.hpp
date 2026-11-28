@@ -19,6 +19,10 @@ const int kMaterialNormal = 4;
 const int kEnvironment = 5;  // sky cube map
 // top view of the island: height of the ground and of the cave roofs
 const int kWorldMap = 6;
+// the stirred up ground fog around the bear (world::GroundFogRenderer)
+const int kGroundFogField = 7;
+// depth of the scene, for the passes after it (the ground fog)
+const int kSceneDepth = 8;
 }  // namespace texture_unit
 
 /**

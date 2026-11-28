@@ -12,6 +12,8 @@
 #include "../Scene/ViewFrustum.hpp"
 #include "Chunk.hpp"
 #include "FoliageInteraction.hpp"
+#include "WaterRipples.hpp"
+#include "WaterWaves.hpp"
 #include "WorldGenerator.hpp"
 #include "WorldStreamer.hpp"
 
@@ -55,7 +57,9 @@ struct Atmosphere {
  * The world around the race track: the generated island (WorldGenerator),
  * streamed in chunks and columns with levels of detail (WorldStreamer), in the
  * physics world around the bear, and drawn with the terrain, vegetation, sky,
- * water and snow renderers. Needs an OpenGL context.
+ * water and snow renderers. The sea around it has waves that go with the wind
+ * (OceanWaves), the water around the bear has ripples (WaterRipples). Needs an
+ * OpenGL context.
  */
 class World {
  public:
@@ -64,6 +68,7 @@ class World {
     int meshes = 0;  // chunks with a mesh on the graphics card
     int drawn_chunks = 0;
     std::size_t drawn_triangles = 0;
+    std::size_t water_triangles = 0;
     int drawn_instances = 0;
     std::size_t instances = 0;
   };
@@ -88,7 +93,7 @@ class World {
 
   /**
    * Streams the world for the camera and the bear (physics), lets the time pass
-   * (wind, polar lights, snow)
+   * (wind, waves, the ripples around the bear, polar lights, snow)
    * @param bodies The bear and the animals that push the plants aside (in the
    * same order every frame)
    */
@@ -103,6 +108,17 @@ class World {
    * was moved back to the start)
    */
   void EnsureCollision(glm::vec3 bear, glm::vec3 camera);
+
+  /**
+   * @return Height of the water surface at a position (x, z) right now: the
+   * sea level, in the sea with its waves (the pools on the track are calm)
+   */
+  float GetWaterHeight(glm::vec2 position) const;
+  /**
+   * Something moves the water at a position (x, z), e.g. it falls in or swims:
+   * ripples spread from there (WaterRipples::Disturb; only close to the bear)
+   */
+  void DisturbWater(glm::vec2 position, float radius, float amount);
 
   /**
    * Sun, sky, fog, wind, time and the world map (the camera, the shadows and
@@ -129,8 +145,9 @@ class World {
   void DrawSky();
   /**
    * Water and snow (after everything else)
+   * @param camera Position of the camera (the mesh of the water is around it)
    */
-  void DrawTransparent(bool transparency);
+  void DrawTransparent(bool transparency, glm::vec3 camera);
 
   /**
    * @param level 0 low, 1 medium, 2 high: how far the levels of detail and the
@@ -140,6 +157,9 @@ class World {
   const WorldGenerator& GetGenerator() const { return *generator_; }
   const Atmosphere& GetAtmosphere() const { return atmosphere_; }
   const FoliageInteraction& GetFoliageInteraction() const { return foliage_; }
+  const OceanWaves& GetWaves() const { return waves_; }
+  const WaterMap& GetWaterMap() const { return water_map_; }
+  const WaterRipples& GetRipples() const { return *ripples_; }
   float GetTime() const { return time_; }
   Statistics GetStatistics() const;
 
@@ -149,6 +169,10 @@ class World {
   std::unique_ptr<WorldGenerator> generator_;
   Atmosphere atmosphere_;
   FoliageInteraction foliage_;
+  // The swell of the sea, where it reaches, and the ripples around the bear
+  OceanWaves waves_;
+  WaterMap water_map_;
+  std::unique_ptr<WaterRipples> ripples_;
   bool low_detail_;
   int detail_level_ = 2;
   float time_ = 0.0f;

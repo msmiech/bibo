@@ -46,6 +46,9 @@ const float kSteerRateSwim = glm::radians(150.0f);
 // The water pulls the bear to its floating depth (1/s^2) and slows it down
 // (1/s), falling in it loses most of its speed
 const float kBuoyancy = 24.0f, kWaterDrag = 7.0f, kEntryDamping = 0.3f;
+// The water of a wave carries the bear up and down, at most this fast (m/s; a
+// water level that jumps, e.g. when the bear is put somewhere else, is no wave)
+const float kMaxWaveSpeed = 3.0f;
 // A jump at the surface (out onto the shore), it may start this far from the
 // floating depth
 const float kSwimJumpSpeed = 8.0f, kSwimJumpTolerance = 0.3f;
@@ -240,6 +243,10 @@ void BearCharacter::Update(float time_delta, const BearInput& input) {
   time_ += time_delta;
   state_time_ += time_delta;
   protected_time_ = std::max(0.0f, protected_time_ - time_delta);
+  // How fast the water rises or falls where the bear is (waves)
+  water_speed_ = std::clamp((water_level_ - last_water_level_) / time_delta,
+                            -kMaxWaveSpeed, kMaxWaveSpeed);
+  last_water_level_ = water_level_;
   position_offset_ *= 1.0f - animation::SmoothingFactor(0.15f, time_delta);
 
   switch (state_) {
@@ -384,10 +391,11 @@ void BearCharacter::UpdateControl(float time_delta,
       jump_buffer_ = 0.0f;
       swimming_ = false;
     } else {
-      // Floats at its depth and bobs a little, the water slows it down
+      // Floats at its depth and bobs a little, the water slows it down and
+      // takes it along when it rises and falls (waves)
       float bob = 0.04f * std::sin(time_ * 2.6f);
       vertical_speed_ += ((depth - kFloatDepth - bob) * kBuoyancy -
-                          vertical_speed_ * kWaterDrag) *
+                          (vertical_speed_ - water_speed_) * kWaterDrag) *
                          time_delta;
     }
   } else if (jump_buffer_ > 0.0f && !jumping_ && air_time_ <= kCoyoteTime) {

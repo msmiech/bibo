@@ -591,3 +591,104 @@ TEST_CASE(
     CHECK(scene.GetActors().GetChonk().GetPosition() == chonk);
   }
 }
+
+TEST_CASE(
+    "The bear swims on the waves of the sea and leaves a wake, the pools on "
+    "the track are calm",
+    "[gl][scene][water]") {
+  GlContext gl;
+  AssetWorkingDirectory assets;
+  Shader main_shader("Shader/main_shader.vert", "Shader/main_shader.frag");
+  PhysicsWorld physics_world;
+  Scene scene(&gl.Window(), &main_shader, &physics_world);
+  const float frame = 1.0f / 60.0f;
+  bibo::world::World& world = scene.GetWorld();
+  const bibo::world::WorldGenerator& generator = world.GetGenerator();
+  const float sea = generator.GetSeaLevel();
+  using bibo::scene::BearCharacter;
+  BearCharacter& character = scene.GetBear().GetCharacter();
+
+  // The water of the track stays at the sea level as the time passes
+  for (int second = 0; second < 3; ++second) {
+    for (const bibo::scene::WaterPool& pool :
+         scene.GetActors().GetSalmon().GetPools()) {
+      REQUIRE(world.GetWaterHeight(glm::vec2(pool.center.x, pool.center.z)) ==
+              sea);
+    }
+    for (int i = 0; i < 60; ++i) {
+      scene.Update(frame);
+    }
+  }
+  CHECK(character.GetWaterLevel() == sea);
+  scene.TakeEvents();
+
+  // Out into the open sea, on the side of the island the wind comes from
+  glm::vec2 open =
+      generator.GetCenter() - world.GetAtmosphere().wind_direction * 420.0f;
+  CHECK(world.GetWaterMap().Swell(open) == 1.0f);
+  glm::vec3 place(open.x, sea, open.y);
+  world.EnsureCollision(place, scene.GetCamera().GetPosition());
+  character.PlaceAt(place, glm::vec3(1.0f, 0.0f, 0.0f));
+  float lowest_water = sea, highest_water = sea;
+  float lowest_bear = 1e9f, highest_bear = -1e9f, deepest = 0.0f;
+  bibo::input::PlayerInput swim;
+  swim.move = glm::vec2(0.0f, 1.0f);
+  for (int i = 0; i < 12 * 60; ++i) {
+    // It swims for a while, then it floats where it is
+    scene.Update(frame, i < 6 * 60 ? swim : bibo::input::PlayerInput());
+    if (i < 90) {
+      continue;  // it settles in the water
+    }
+    glm::vec3 bear = scene.GetBear().GetPosition();
+    float water = world.GetWaterHeight(glm::vec2(bear.x, bear.z));
+    lowest_water = std::min(lowest_water, water);
+    highest_water = std::max(highest_water, water);
+    lowest_bear = std::min(lowest_bear, bear.y);
+    highest_bear = std::max(highest_bear, bear.y);
+    CAPTURE(i, water, bear);
+    REQUIRE(character.IsSwimming());
+    // At the surface of the wave it is on
+    REQUIRE(std::abs(character.GetWaterLevel() - water) < 0.1f);
+    deepest = std::max(deepest, character.GetWaterDepth());
+    REQUIRE(std::abs(character.GetWaterDepth() - BearCharacter::kFloatDepth) <
+            0.2f);
+    if (i == 5 * 60) {
+      // Its wake: ripples behind it
+      CHECK_FALSE(world.GetRipples().IsCalm());
+    }
+  }
+  CAPTURE(lowest_water, highest_water, lowest_bear, highest_bear, deepest);
+  CHECK(lowest_water < sea - 0.25f);
+  CHECK(highest_water > sea + 0.25f);
+  CHECK(highest_bear - lowest_bear > 0.5f);
+  CHECK(scene.IsBearInWater());
+  // It fell into the water once, the waves are no new splashes
+  std::vector<SceneEvent> events = scene.TakeEvents();
+  CHECK(std::count(events.begin(), events.end(),
+                   SceneEvent(AnimalEvent::kSplash)) == 1);
+
+  // The sea is drawn with its waves: no OpenGL errors, and it moves
+  bibo::render::Renderer renderer(800, 600);
+  Framebuffer framebuffer(800, 600);
+  scene.GetCamera().SetView(place + glm::vec3(0.0f, 6.0f, 0.0f),
+                            place + glm::vec3(-30.0f, 0.0f, -22.0f));
+  framebuffer.Clear();
+  renderer.Render(scene.GetRenderer(), bibo::render::RenderSettings(), frame);
+  std::vector<unsigned char> before = framebuffer.Pixels();
+  CHECK_THAT(gl.Errors(), Catch::Matchers::IsEmpty());
+  CHECK(world.GetStatistics().water_triangles > 20000);
+  for (int i = 0; i < 60; ++i) {
+    world.Update(frame, scene.GetCamera().GetPosition(),
+                 scene.GetBear().GetPosition());
+  }
+  framebuffer.Clear();
+  renderer.Render(scene.GetRenderer(), bibo::render::RenderSettings(), frame);
+  std::vector<unsigned char> after = framebuffer.Pixels();
+  CHECK_THAT(gl.Errors(), Catch::Matchers::IsEmpty());
+  // In the lower half of the image (the sea in front of the camera)
+  int changed = 0;
+  for (std::size_t i = 0; i < before.size() / 2; i += 4) {
+    changed += std::abs(before[i + 2] - after[i + 2]) > 6 ? 1 : 0;
+  }
+  CHECK(changed > 800 * 300 / 20);
+}

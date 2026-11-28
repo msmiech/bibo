@@ -32,9 +32,10 @@ class GroundFogRenderer {
    * Advances the field by the time the fog has to catch up (nothing if no time
    * passed, e.g. in the pause menu). The frame uniforms must be bound (the
    * layer of the fog, the world map transform).
-   * @param world_map The world map texture (the height of the ground)
+   * @param fog_top Texture (R32F) of the height of the top of the fog, with the
+   * same view of the island as the world map
    */
-  void Step(GroundFog& fog, GLuint world_map);
+  void Step(GroundFog& fog, GLuint fog_top);
   /**
    * Binds the field to its texture unit (render::texture_unit::kGroundFogField)
    */

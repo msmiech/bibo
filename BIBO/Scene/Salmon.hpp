@@ -123,6 +123,11 @@ class SalmonPools {
    * @param surface Height of the water surface
    */
   void Splash(glm::vec3 position, float surface, int count);
+  /**
+   * Where something splashed since the last call (rings spread from there)
+   * @return xy: position on the water (x, z), z: number of droplets
+   */
+  std::vector<glm::vec3> TakeSplashes();
 
  private:
   float Uniform(float from, float to);
@@ -133,6 +138,7 @@ class SalmonPools {
       next_jump_;  // per pool: seconds until the next salmon jumps
   std::vector<Jump> jumps_;
   std::vector<Droplet> droplets_;
+  std::vector<glm::vec3> splashes_;  // see TakeSplashes
   std::uint32_t seed_;
   std::mt19937 random_;
 };

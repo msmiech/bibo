@@ -9,7 +9,7 @@
 in vec2 uv;
 
 layout(binding = 0) uniform sampler2D groundFog;
-layout(binding = 8) uniform sampler2D sceneDepth;
+layout(binding = 9) uniform sampler2D sceneDepth;
 uniform ivec2 direction; //(1, 0) or (0, 1)
 
 layout(location = 0) out vec4 result;

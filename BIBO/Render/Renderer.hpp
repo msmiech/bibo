@@ -65,8 +65,8 @@ class RenderableScene {
    */
   virtual void DrawMain(const RenderSettings& settings) = 0;
   /**
-   * Binds what the ground fog pass reads (Shader/ground_fog.frag: the world
-   * map, the field of the stirred up fog, the sky)
+   * Binds what the ground fog pass reads (Shader/ground_fog.frag: the height
+   * of the top of the fog, the field of the stirred up fog, the sky)
    * @return false if the scene has no ground fog
    */
   virtual bool BindGroundFog() { return false; }

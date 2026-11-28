@@ -17,12 +17,16 @@ const int kMaterialAlbedo = 3;
 // generated materials: normal, height and occlusion
 const int kMaterialNormal = 4;
 const int kEnvironment = 5;  // sky cube map
-// top view of the island: height of the ground and of the cave roofs
+// top view of the island: height of the ground and of the cave roofs, the
+// coast and the swell of the sea
 const int kWorldMap = 6;
+const int kWaterRipples = 7;  // height of the ripples around the bear
 // the stirred up ground fog around the bear (world::GroundFogRenderer)
-const int kGroundFogField = 7;
+const int kGroundFogField = 8;
 // depth of the scene, for the passes after it (the ground fog)
-const int kSceneDepth = 8;
+const int kSceneDepth = 9;
+// top view of the island: the height of the top of the ground fog
+const int kGroundFogTop = 10;
 }  // namespace texture_unit
 
 /**

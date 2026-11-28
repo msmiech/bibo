@@ -463,7 +463,12 @@ void Scene::Update(float time_delta, const input::PlayerInput& player) {
   UpdateCamera(time_delta);
 
   // The world streams around the camera, the physics around the bear. The bear
-  // and the animals push the plants aside.
+  // and the animals push the plants aside and make ripples on the water.
+  for (const Actors::WaterDisturbance& disturbance :
+       actors_->TakeWaterDisturbances()) {
+    world_->DisturbWater(disturbance.position, disturbance.radius,
+                         disturbance.amount);
+  }
   world_->Update(time_delta, camera_->GetPosition(), bear.GetPosition(),
                  actors_->GetFoliageBodies());
   renderer_->Place(*quests_);

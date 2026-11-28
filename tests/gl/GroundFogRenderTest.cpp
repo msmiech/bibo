@@ -23,17 +23,14 @@ namespace {
 const float kStep = 1.0f / 30.0f;
 
 /**
- * Flat ground at the height 0, the top of the fog above it everywhere
+ * The top of the fog at the same height everywhere (over flat ground at 0)
  */
-GLuint FlatWorldMap(float fog_top) {
-  const vec4 texels[4] = {
-      vec4(0.0f, -1e6f, 0.0f, fog_top), vec4(0.0f, -1e6f, 0.0f, fog_top),
-      vec4(0.0f, -1e6f, 0.0f, fog_top), vec4(0.0f, -1e6f, 0.0f, fog_top)};
+GLuint FlatFogTop(float fog_top) {
+  const float texels[4] = {fog_top, fog_top, fog_top, fog_top};
   GLuint texture;
   glGenTextures(1, &texture);
   glBindTexture(GL_TEXTURE_2D, texture);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, 2, 2, 0, GL_RGBA, GL_FLOAT,
-               texels);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, 2, 2, 0, GL_RED, GL_FLOAT, texels);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glBindTexture(GL_TEXTURE_2D, 0);
@@ -89,7 +86,8 @@ TEST_CASE(
     "[gl][fog]") {
   GlContext gl;
   AssetWorkingDirectory assets;
-  // The shader reads the layer of the fog and the world map from the frame
+  // The shader reads the layer of the fog and the world map transform from
+  // the frame
   bibo::render::FrameUniformBuffer frame_buffer;
   bibo::render::FrameUniforms uniforms;
   uniforms.world_map = vec4(-500.0f, -500.0f, 1000.0f, -5.0f);
@@ -97,7 +95,7 @@ TEST_CASE(
                              GroundFog::kDrawDistance, 0.0f);
   frame_buffer.Upload(uniforms);
   frame_buffer.Bind();
-  GLuint world_map = FlatWorldMap(GroundFog::kTopHeight);
+  GLuint fog_top = FlatFogTop(GroundFog::kTopHeight);
   GroundFog fog;
   GroundFogRenderer renderer;
 
@@ -106,7 +104,7 @@ TEST_CASE(
     for (float t = 0.0f; t < seconds; t += kStep) {
       bear += vec3(velocity.x, 0.0f, velocity.y) * kStep;
       fog.Update(kStep, {{bear, 1.3f, present}}, bear);
-      renderer.Step(fog, world_map);
+      renderer.Step(fog, fog_top);
     }
   };
 
@@ -142,6 +140,6 @@ TEST_CASE(
   field = ReadField(fog, renderer);
   CHECK(field.MaxCleared() < 0.05f);
 
-  glDeleteTextures(1, &world_map);
+  glDeleteTextures(1, &fog_top);
   CHECK_THAT(gl.Errors(), Catch::Matchers::IsEmpty());
 }

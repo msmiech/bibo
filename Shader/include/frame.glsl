@@ -21,7 +21,7 @@ layout(std140, binding = 0) uniform Frame
 	vec4 worldMap; //xy: world position of the corner of the world map, z: its size, w: sea level
 	vec4 shadowSettings; //x: number of cascades, y: strength of the sun inscattering in the fog
 	vec4 groundFog; //mist low over the ground, x: extinction per unit (0: none), y: height of the layer, z: distance it is drawn to
-	vec4 groundFogField; //field of the stirred up ground fog (texture unit 7), xy: world position (xz) of its corner, z: its size, w: 1 / size
+	vec4 groundFogField; //field of the stirred up ground fog (texture unit 8), xy: world position (xz) of its corner, z: its size, w: 1 / size
 	vec4 foliageInteractors[16]; //animals that push the plants aside (or where they just were), xyz: center of the body, w: its radius
 	vec4 foliagePushes[16]; //x: how far the plants are pushed aside (1: fully, negative: they spring back past upright), yz: motion (xz)
 } frame;

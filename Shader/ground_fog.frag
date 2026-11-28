@@ -4,7 +4,7 @@
 * through the fog up to the depth of the scene (the samples get further apart with the distance, jittered from pixel
 * to pixel), the fog of every sample is lit by the sky and the sun (with the shadows of the trees) and dims what is
 * behind it. rgb: light scattered towards the camera, a: how much of the scene behind is still seen.
-* The fog fills the hollows up to the height of its top in the world map (alpha), denser deeper in it, rolls with the
+* The fog fills the hollows up to the height of its top (groundFogTop), denser deeper in it, rolls with the
 * wind and is thinned out where the field of the bodies (Shader/ground_fog_field.frag) pushed it away, churned where
 * they stirred it.
 */
@@ -13,9 +13,9 @@
 
 in vec2 uv;
 
-layout(binding = 6) uniform sampler2D worldMap; //a: height of the top of the ground fog
-layout(binding = 7) uniform sampler2D groundFogField; //xy: velocity, z: pushed away, w: churned
-layout(binding = 8) uniform sampler2D sceneDepth;
+layout(binding = 8) uniform sampler2D groundFogField; //xy: velocity, z: pushed away, w: churned
+layout(binding = 9) uniform sampler2D sceneDepth;
+layout(binding = 10) uniform sampler2D groundFogTop; //height of the top of the ground fog (the view of the world map)
 uniform int steps;
 
 layout(location = 0) out vec4 fog;
@@ -29,7 +29,7 @@ const vec3 FOG_ALBEDO = vec3(0.9, 0.94, 1.0);
 float density(vec3 p, float distance)
 {
 	vec2 mapPosition = (p.xz - frame.worldMap.xy) / frame.worldMap.z;
-	float top = textureLod(worldMap, clamp(mapPosition, 0.0, 1.0), 0.0).a;
+	float top = textureLod(groundFogTop, clamp(mapPosition, 0.0, 1.0), 0.0).r;
 	//Over the water, never in it
 	if (p.y > top || p.y < frame.worldMap.w)
 	{

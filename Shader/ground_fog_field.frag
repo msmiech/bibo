@@ -11,7 +11,7 @@
 in vec2 uv;
 
 layout(binding = 0) uniform sampler2D previousField;
-layout(binding = 6) uniform sampler2D worldMap; //a: height of the top of the ground fog
+layout(binding = 10) uniform sampler2D groundFogTop; //height of the top of the ground fog (the view of the world map)
 uniform vec4 field; //xy: world position (xz) of the corner, z: size, w: 1 / size
 uniform vec2 previousOrigin; //corner of the previous field (it follows the bear)
 uniform float timeDelta;
@@ -36,7 +36,7 @@ vec4 previousAt(vec2 position)
 float fogTop(vec2 position)
 {
 	vec2 mapPosition = (position - frame.worldMap.xy) / frame.worldMap.z;
-	return textureLod(worldMap, clamp(mapPosition, 0.0, 1.0), 0.0).a;
+	return textureLod(groundFogTop, clamp(mapPosition, 0.0, 1.0), 0.0).r;
 }
 
 void main()

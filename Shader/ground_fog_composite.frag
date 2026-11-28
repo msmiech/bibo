@@ -9,7 +9,7 @@
 in vec2 uv;
 
 layout(binding = 0) uniform sampler2D groundFog; //rgb: scattered light, a: transmittance
-layout(binding = 8) uniform sampler2D sceneDepth;
+layout(binding = 9) uniform sampler2D sceneDepth;
 
 layout(location = 0) out vec4 fragColor;
 

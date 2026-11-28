@@ -4,6 +4,7 @@
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <limits>
+#include <utility>
 
 #include "../World/WorldGenerator.hpp"
 
@@ -283,9 +284,15 @@ void SalmonPools::Reset() {
   next_jump_.assign(pools_.size(), 0.0f);
   jumps_.clear();
   droplets_.clear();
+  splashes_.clear();
+}
+
+std::vector<glm::vec3> SalmonPools::TakeSplashes() {
+  return std::exchange(splashes_, {});
 }
 
 void SalmonPools::Splash(glm::vec3 position, float surface, int count) {
+  splashes_.emplace_back(position.x, position.z, static_cast<float>(count));
   for (int i = 0; i < count; ++i) {
     float angle = Uniform(0.0f, 2.0f * kPi);
     float outwards = Uniform(0.6f, 2.0f);

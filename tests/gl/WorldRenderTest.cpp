@@ -6,14 +6,18 @@
 #include <catch2/generators/catch_generators_range.hpp>
 #include <catch2/matchers/catch_matchers_container_properties.hpp>
 #include <cmath>
+#include <glm/gtc/matrix_transform.hpp>
 #include <vector>
 
 #include "Render/FrameUniforms.hpp"
+#include "Render/RenderUtil.hpp"
 #include "TestSupport.hpp"
 #include "World/MaterialTextures.hpp"
 #include "World/SkyRenderer.hpp"
 #include "World/TerrainRenderer.hpp"
 #include "World/VegetationMeshes.hpp"
+#include "World/WaterRenderer.hpp"
+#include "World/WaterWaves.hpp"
 #include "World/World.hpp"
 
 using bibo::test::AssetWorkingDirectory;
@@ -246,4 +250,104 @@ TEST_CASE(
   CHECK(terrain.GetChunkCount() == 0);
   CHECK(terrain.GetFadingCount() == 0);
   CHECK_THAT(gl.Errors(), Catch::Matchers::IsEmpty());
+}
+
+TEST_CASE("The water surface is closed from the camera to the horizon",
+          "[gl][world][water]") {
+  const int width = 800, height = 600;
+  GlContext gl(width, height);
+  AssetWorkingDirectory assets;
+  Atmosphere atmosphere = Atmosphere::PolarDay();
+  bibo::world::OceanWaves waves(atmosphere.wind_direction);
+  bibo::render::FrameUniformBuffer frame;
+  bibo::render::FrameUniforms uniforms;
+  uniforms.sun_direction_shadows = glm::vec4(atmosphere.to_sun, 0.0f);
+  uniforms.sun_color_normal_mapping = glm::vec4(atmosphere.sun_color, 1.0f);
+  // The world map: the open sea everywhere, deep and with the full swell (one
+  // texel, the sea level is 0)
+  uniforms.world_map = glm::vec4(0.0f, 0.0f, 1.0f, 0.0f);
+  frame.Upload(uniforms);
+  frame.Bind();
+  SkyRenderer sky(true);
+  sky.Update();
+  GLuint map = 0;
+  glGenTextures(1, &map);
+  glActiveTexture(GL_TEXTURE0 + bibo::render::texture_unit::kWorldMap);
+  glBindTexture(GL_TEXTURE_2D, map);
+  const GLfloat open_sea[4] = {-40.0f, -1e6f, 0.0f, 1.0f};
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, 1, 1, 0, GL_RGBA, GL_FLOAT,
+               open_sea);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glActiveTexture(GL_TEXTURE0);
+
+  // Offscreen (the window is hidden, its pixels are not defined)
+  GLuint framebuffer = 0, renderbuffers[2] = {};
+  glGenFramebuffers(1, &framebuffer);
+  glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+  glGenRenderbuffers(2, renderbuffers);
+  glBindRenderbuffer(GL_RENDERBUFFER, renderbuffers[0]);
+  glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
+  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                            GL_RENDERBUFFER, renderbuffers[0]);
+  glBindRenderbuffer(GL_RENDERBUFFER, renderbuffers[1]);
+  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
+  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                            GL_RENDERBUFFER, renderbuffers[1]);
+  REQUIRE(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+  glViewport(0, 0, width, height);
+  glEnable(GL_DEPTH_TEST);
+
+  // Looking down at the sea from different heights, so that the borders
+  // between all levels of the mesh and the rim around them are in view, but
+  // not the horizon: every pixel is water
+  const struct View {
+    float height, distance, field_of_view;
+  } views[] = {
+      {8.0f, 14.0f, 50.0f}, {60.0f, 150.0f, 30.0f}, {150.0f, 900.0f, 10.0f}};
+  bool low_detail = GENERATE(false, true);
+  CAPTURE(low_detail);
+  bibo::world::WaterRenderer water(waves, low_detail);
+  std::vector<unsigned char> pixels(static_cast<std::size_t>(width) * height *
+                                    4);
+  for (const View& view : views) {
+    // The camera moves on (the levels move in steps) and turns, the waves run
+    for (int i = 0; i < 12; ++i) {
+      float f = static_cast<float>(i);
+      glm::vec3 eye(137.0f + 0.37f * f, view.height, -52.0f - 0.61f * f);
+      glm::vec3 target =
+          eye + glm::vec3(std::cos(0.9f * f) * view.distance, -view.height,
+                          std::sin(0.9f * f) * view.distance);
+      uniforms.view = glm::lookAt(eye, target, glm::vec3(0.0f, 1.0f, 0.0f));
+      uniforms.projection =
+          glm::perspective(glm::radians(view.field_of_view),
+                           static_cast<float>(width) / height, 0.5f, 6000.0f);
+      uniforms.view_projection = uniforms.projection * uniforms.view;
+      uniforms.inverse_view_projection = glm::inverse(uniforms.view_projection);
+      uniforms.camera_position_time = glm::vec4(eye, 3.0f + 0.7f * f);
+      frame.Upload(uniforms);
+      sky.Bind();
+      glClearColor(1.0f, 0.0f, 1.0f, 1.0f);
+      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+      water.Draw(false, eye);
+      glPixelStorei(GL_PACK_ALIGNMENT, 1);
+      glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE,
+                   pixels.data());
+      int gaps = 0;
+      for (std::size_t p = 0; p < pixels.size(); p += 4) {
+        gaps += pixels[p] == 255 && pixels[p + 1] == 0 && pixels[p + 2] == 255
+                    ? 1
+                    : 0;
+      }
+      CAPTURE(view.height, i);
+      REQUIRE(gaps == 0);
+    }
+  }
+  CHECK(water.GetDrawnTriangles() > 10000);
+  CHECK_THAT(gl.Errors(), Catch::Matchers::IsEmpty());
+
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glDeleteRenderbuffers(2, renderbuffers);
+  glDeleteFramebuffers(1, &framebuffer);
+  glDeleteTextures(1, &map);
 }

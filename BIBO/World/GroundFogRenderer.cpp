@@ -41,7 +41,7 @@ GroundFogRenderer::~GroundFogRenderer() {
   glDeleteTextures(2, textures_);
 }
 
-void GroundFogRenderer::Step(GroundFog& fog, GLuint world_map) {
+void GroundFogRenderer::Step(GroundFog& fog, GLuint fog_top) {
   float time_delta = fog.TakeStepTime();
   if (time_delta <= 0.0f) {
     return;
@@ -63,8 +63,8 @@ void GroundFogRenderer::Step(GroundFog& fog, GLuint world_map) {
   shader_->Enable();
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, textures_[previous]);
-  glActiveTexture(GL_TEXTURE0 + render::texture_unit::kWorldMap);
-  glBindTexture(GL_TEXTURE_2D, world_map);
+  glActiveTexture(GL_TEXTURE0 + render::texture_unit::kGroundFogTop);
+  glBindTexture(GL_TEXTURE_2D, fog_top);
 
   glm::vec2 origin = fog.GetFieldOrigin();
   glUniform4f(shader_->GetUniformLocation("field"), origin.x, origin.y,

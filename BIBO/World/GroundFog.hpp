@@ -13,8 +13,8 @@ namespace world {
  * race track and the shores like a liquid with a level top (steep walls stick
  * out of it), there is less of it on the slopes and none on the high
  * mountains, over the open sea and in the caves (Amount and Top, the height of
- * its top is in the alpha channel of the world map). It rolls slowly with the
- * wind.
+ * its top is a texture with the same view of the island as the world map). It
+ * rolls slowly with the wind.
  *
  * The bear and the animals stir it up: around the bear a small field of the
  * moving fog (velocity, how much of it is pushed away, how much it is churned)

@@ -78,6 +78,16 @@ class GuideHairs {
     float radius;
   };
 
+  /**
+   * Update of the hairs in [begin, end) (on one of the threads)
+   */
+  void UpdateRange(std::size_t begin, std::size_t end, float time_delta,
+                   int steps, float step, glm::vec3 down,
+                   const std::vector<glm::vec3>& positions,
+                   const std::vector<glm::vec3>& normals,
+                   const std::vector<float>& lengths,
+                   const Environment& environment);
+
   std::vector<glm::vec3> previous_positions_;
   std::vector<glm::vec3> vertex_velocities_;
   std::vector<glm::vec3> offsets_;

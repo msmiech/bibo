@@ -10,6 +10,8 @@
 #include <set>
 #include <utility>
 
+#include "../Util/FramePool.hpp"
+
 namespace bibo::resources {
 
 using animation::Transform;
@@ -214,7 +216,24 @@ void SkinnedModel::Skin(const std::vector<glm::mat4>& skin_matrices,
   if (with_directions) {
     skinned_directions->resize(count);
   }
-  for (std::size_t i = 0; i < count; ++i) {
+  // The vertices are independent of each other: a few ranges on several
+  // threads (about 20000 vertices for the bear)
+  util::FramePool::Shared().ParallelFor(
+      count, 2048, [&](std::size_t begin, std::size_t end) {
+        SkinRange(begin, end, skin_matrices, skinned_positions, skinned_normals,
+                  with_directions ? directions : nullptr,
+                  with_directions ? skinned_directions : nullptr);
+      });
+}
+
+void SkinnedModel::SkinRange(std::size_t begin, std::size_t end,
+                             const std::vector<glm::mat4>& skin_matrices,
+                             std::vector<glm::vec3>& skinned_positions,
+                             std::vector<glm::vec3>& skinned_normals,
+                             const std::vector<glm::vec3>* directions,
+                             std::vector<glm::vec3>* skinned_directions) const {
+  const bool with_directions = directions != nullptr;
+  for (std::size_t i = begin; i < end; ++i) {
     const glm::ivec4& j = joints[i];
     const glm::vec4& w = weights[i];
     // Most vertices follow fewer than 4 bones (the weights are sorted by size,

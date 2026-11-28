@@ -4,11 +4,15 @@
 #include <cmath>
 #include <glm/gtc/type_ptr.hpp>
 
+#include "../Util/FramePool.hpp"
 #include "Fur.hpp"
 
 namespace bibo::scene {
 
 namespace {
+// Vertices per range of a thread when the vertices of the animals are moved (a
+// hedgehog has about 5000)
+const std::size_t kMinMoveRange = 1024;
 // Up to this distance from the camera all strands are drawn (like the bear)
 const float kFullDetailDistance = 24.0f;
 const float kMinDetail = 0.12f;
@@ -157,15 +161,14 @@ int FurryRenderer::TakeMovedCount() {
   return count;
 }
 
-void FurryRenderer::MoveVertices(std::size_t index) {
-  Pose& pose = poses_[index];
-  pose.stale = false;
-  ++moved_count_;
+void FurryRenderer::MoveVertices(std::size_t index, std::size_t begin,
+                                 std::size_t end) {
+  const Pose& pose = poses_[index];
   std::vector<glm::mat3> rotations(pose.parts.begin(), pose.parts.end());
   glm::vec4* block =
       staging_.data() +
       index * static_cast<std::size_t>(block_size_) / sizeof(glm::vec4);
-  for (std::size_t v = 0; v < vertex_count_; ++v) {
+  for (std::size_t v = begin; v < end; ++v) {
     std::size_t part = static_cast<std::size_t>(model_.parts[v]);
     part = part < pose.parts.size() ? part : 0;
     const glm::mat3& rotation = rotations[part];
@@ -185,10 +188,21 @@ void FurryRenderer::Upload(const std::vector<std::size_t>& drawn) {
   std::vector<std::size_t> moved;
   for (std::size_t i : drawn) {
     if (poses_[i].stale) {
-      MoveVertices(i);
+      poses_[i].stale = false;
+      ++moved_count_;
       moved.push_back(i);
     }
   }
+  // The vertices of all moved animals in a row, split into a few ranges for
+  // the threads (each vertex is written by one of them)
+  const std::size_t n = vertex_count_;
+  util::FramePool::Shared().ParallelFor(
+      moved.size() * n, kMinMoveRange, [&](std::size_t begin, std::size_t end) {
+        for (std::size_t k = begin / n; k * n < end; ++k) {
+          MoveVertices(moved[k], std::max(begin, k * n) - k * n,
+                       std::min(end, (k + 1) * n) - k * n);
+        }
+      });
   if (moved.empty()) {
     return;
   }

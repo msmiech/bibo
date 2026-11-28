@@ -123,7 +123,11 @@ class FurryRenderer {
     bool stale = false;
   };
 
-  void MoveVertices(std::size_t index);
+  /**
+   * Moves the vertices [begin, end) of an animal to its pose (in the staging
+   * buffer, on one of the threads)
+   */
+  void MoveVertices(std::size_t index, std::size_t begin, std::size_t end);
   /**
    * The vertices of the animals that are about to be drawn to the graphics
    * card, if their pose changed

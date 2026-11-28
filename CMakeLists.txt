@@ -309,6 +309,8 @@ add_library(bibo_core STATIC
 	BIBO/Util/DemoScript.hpp
 	BIBO/Util/Display.cpp
 	BIBO/Util/Display.hpp
+	BIBO/Util/FramePool.cpp
+	BIBO/Util/FramePool.hpp
 	BIBO/Util/FrameRecorder.cpp
 	BIBO/Util/FrameRecorder.hpp
 	BIBO/Util/Input.cpp

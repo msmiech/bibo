@@ -77,6 +77,18 @@ class SkinnedModel {
    * @return The indices of all triangles with this surface
    */
   std::vector<unsigned int> Triangles(Surface surface) const;
+
+ private:
+  /**
+   * Skins the vertices in [begin, end) (on one of the threads)
+   * @param directions nullptr: no directions
+   */
+  void SkinRange(std::size_t begin, std::size_t end,
+                 const std::vector<glm::mat4>& skin_matrices,
+                 std::vector<glm::vec3>& skinned_positions,
+                 std::vector<glm::vec3>& skinned_normals,
+                 const std::vector<glm::vec3>* directions,
+                 std::vector<glm::vec3>* skinned_directions) const;
 };
 }  // namespace resources
 }  // namespace bibo

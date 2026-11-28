@@ -3,7 +3,8 @@
 
 Bear-In Bear-Out (BIBO) is a simple 3D game about a bear cub on an island: roam the forest, swim and catch salmon, take on the race around the track of Bober the beaver,
 a lap against the clock past the hedgehogs on the way, go fishing in every pool for Mishka, the bear who watches the salmon jump, and find out for Chonk,
-a well fed raccoon, what is happening at the standing stones on the hill. Raccoons come out of the woods to cheer while the bear races and fishes
+a well fed raccoon, what is happening at the standing stones on the hill. Raccoons come out of the woods to cheer while the bear races and fishes,
+and squirrels, badgers and seagulls live all over the island
 
 ![Main menu, the conversation with Bober the beaver and the start of the race](Screenshots/bibo_gameplay.gif)
 
@@ -49,6 +50,14 @@ and [tools/record_gameplay.sh](tools/record_gameplay.sh) converts the frames wit
   * Large hedgehogs stroll around on the track, rendered like the bear (banded spines and fur as strands, the same eyes and skin): they walk with little steps, stop to sniff around and walk on. Running into one knocks the bear over (ouch, the spines) and its spines stand up
   * Salmon jump out of the pools of water on the track when the bear comes close. The bear can catch them (e.g. when it jumps over the water), points only on Mishka's quest:
     it carries the fish in its mouth and as soon as it is on the ground it sits down, holds it in its front paws, takes three big bites, chews happily with closed eyes and licks its lips
+* Wild animals all over the island (see [The wild animals](#the-wild-animals) below)
+  * Red squirrels in the forest hop from spot to spot, sit up on their haunches to nibble at something in their paws or search the ground with their noses.
+    When the bear comes closer they sit up, watch it and flick their tails; too close, and they bound away with their tails streaming behind them
+  * European badgers at the edges of the forest and in the clearings trundle around their setts with their noses to the ground and dig with their front paws.
+    They lift their heads to look at the bear and trot away when it comes too close; the bear cannot walk through a badger
+  * Seagulls on the shores of the sea and of the pools stand around and walk a few steps, take off when the bear comes close, circle above their spot gliding with a few beats of their wings,
+    and land again when the bear is gone
+  * Only a few animals of every kind exist: they live at the places around the bear and move ahead with it where the camera does not see it, so they cost little wherever the bear is
 * Music: a cheerful, looping calypso with steel drum, whistle, marimba, bass, percussion and slapstick effects, synthesized by the game (see [The music](#the-music) below)
 * Sound effects, also synthesized: the chatter of the beaver, the grumbling of Mishka, the chitter of the raccoons, the beeps of the countdown, a ding at every checkpoint, jingles for a completed or failed race and the splash when the bear falls into the water
 * The player character is a young brown bear (see [The bear](#the-bear) below)
@@ -93,6 +102,8 @@ and [tools/record_gameplay.sh](tools/record_gameplay.sh) converts the frames wit
 * Transparency
 * Cascaded shadow maps
 * View frustum culling: objects and chunks outside of the camera's view are not drawn (F8 to switch it off, the HUD shows how many objects, chunks and plants are drawn)
+* The animals with fur only cost what is seen of them: they are moved and uploaded when they are drawn and moved since the last frame, far away they are drawn without strands or not at all,
+  and only the ones whose shadow can be in view cast one (the HUD shows how many animals are drawn and moved)
 * Settings for the detail of the world (how far the levels of detail and the vegetation reach)
 
 ## Building
@@ -218,7 +229,9 @@ ctest --test-dir build --output-on-failure
 ```
 
 The tests are in the `tests` folder:
-* `unit`: game rules (checkpoints in their order, the finish line), the race quest (the conversation letter by letter with sounds and answers, accepting and declining, the countdown, completing a lap and improving the best time, failing in the water, off the track or after the time limit, not offered while fishing), the salmon quest (a salmon per pool counts, only on the quest, completing it and improving the best time, stopping, not offered during the race), physics (gravity, ground, walls, the bear walking, climbing, sliding and jumping, rock collisions, a moving hedgehog touching the bear, ray casts, sphere casts, ragdolls falling and coming to rest with connected joints), animation (transforms, forward kinematics, two bone IK, springs), the fur (guide hairs lag behind, hang down, lie on the ground and on obstacles, hits ruffle them; strand placement), the view frustum (compared with the camera matrices for random cameras), math helpers, the generated textures, the input (stick dead zones, moving relative to the camera), the noise of the world, the worker threads, the water (the waves run with the wind, go up and down around the sea level, never fold over and are the same in the game as on the screen; the water map is sampled like the texture of the shaders; ripples spread as rings at their speed, fade, stay where they are when their window moves, never get too high and are thrown back by the shore; the grids of the water surface fit into each other), the shadow cascades (they cover their slice of the view and move in whole texels), the includes of the shader files, the animals (hedgehogs stroll around their home and stay on the ground they can walk on, salmon jump only near the bear, high enough to be caught, not out of closed pools; the largest pool; the beaver turns to the bear, talks with its mouth and cheers; the generated models) and the music and the sound effects (the notation of the melodies, a loud enough loop without a click where it starts again, the same every time; the sounds are short, not silent and do not click)
+* `unit`: game rules (checkpoints in their order, the finish line), the race quest (the conversation letter by letter with sounds and answers, accepting and declining, the countdown, completing a lap and improving the best time, failing in the water, off the track or after the time limit, not offered while fishing), the salmon quest (a salmon per pool counts, only on the quest, completing it and improving the best time, stopping, not offered during the race), physics (gravity, ground, walls, the bear walking, climbing, sliding and jumping, rock collisions, a moving hedgehog touching the bear, ray casts, sphere casts, ragdolls falling and coming to rest with connected joints), animation (transforms, forward kinematics, two bone IK, springs), the fur (guide hairs lag behind, hang down, lie on the ground and on obstacles, hits ruffle them; strand placement), the view frustum (compared with the camera matrices for random cameras), math helpers, the generated textures, the input (stick dead zones, moving relative to the camera), the noise of the world, the worker threads, the water (the waves run with the wind, go up and down around the sea level, never fold over and are the same in the game as on the screen; the water map is sampled like the texture of the shaders; ripples spread as rings at their speed, fade, stay where they are when their window moves, never get too high and are thrown back by the shore; the grids of the water surface fit into each other), the shadow cascades (they cover their slice of the view and move in whole texels), the includes of the shader files, the animals (hedgehogs stroll around their home and stay on the ground they can walk on, salmon jump only near the bear, high enough to be caught, not out of closed pools; the largest pool; the beaver turns to the bear, talks with its mouth and cheers; the generated models), the wild animals (squirrels and badgers roam around their dens on the ground they can walk on, watch the bear and run away from it, never into the water, up a steep bank or through a tree;
+squirrels nibble and badgers dig; seagulls stand, walk, fly off from the bear, circle above their spot over the land and land again; the dens are the same every time;
+the animals live around the bear and move to the dens where it goes, never where the camera would see them come or go; the ones far away that nobody sees are updated every few frames; their models) and the music and the sound effects (the notation of the melodies, a loud enough loop without a click where it starts again, the same every time; the sounds are short, not silent and do not click)
 * `assets`: the content of the asset files, e.g. every node the game loads exists in the track, the bear starts on the terrain and on the finish line, going backwards from the start does not count, the checkpoints are apart; the world (the height field of the track matches its mesh, the path goes around the lap through the checkpoints on the floor of the canyon, the ground on the track is the track terrain, the island is surrounded by sea with beaches and cliffs, the swell of the sea (full where the wind comes from, less behind the island, none on the track, little at the beaches and never so much that the troughs uncover the ground), the trail goes around the pools where the floor has room, foot paths lead from the track to beaches on different sides and the other points of interest (not steep, walkable, out of the water, nothing grows on them, the places have their props), the caves leave room for the bear to run and jump, the pools of water on the track are deep enough for salmon, Mishka lies on dry ground next to the largest one, out of the way of the route of the race (which goes around the water), the hedgehogs stay on the floor of the track, neighboring chunks fit together without cracks, the levels of detail, trees grow next to the track but not on it, the streaming of the chunks, the vegetation and the physics); the bear model (its skeleton matches its skinning, it stands on the ground and fits its capsule, fur and bare skin, eyes, mouth, tongue, teeth and claws) and the bear in action (paws planted while it runs, knocked down by a rock it tumbles, gets up and runs again, rolling over from its back, idle animations and how moving interrupts them, carrying and eating a caught fish (and dropping it when it is knocked down, only an eaten one counts, a jump button held while it eats needs a new press), Mishka lying on its belly, bigger than the cub, watching and talking, its moon bear coat, blinking and looking around, steering, jumping higher the longer the button is held, jumping after running over an edge and just before landing, the legs reaching for the ground and landing without jumping paws, swimming in deep water with its head above it, going up and down with the waves and jumping out onto the shore); the race track counts as the track of the race quest, the forest and the sea do not
 * `gl`: everything that needs an OpenGL 4.3 context: shaders, textures, models and their bounding spheres, the generated materials and the sky, the water surface (closed from the camera to the horizon, without gaps between its grids), the camera (orbiting, following, going back behind the bear, keeping out of obstacles) and the whole scene (a frame of the renderer, culling never removes a visible pixel and leaves out the chunks and plants that are not in view, the camera never goes into the terrain of the track, the bear talks to the beaver and is brought to the starting line for the countdown, it goes fishing with Mishka at the largest pool, no salmon jump during the race and Mishka is no obstacle then, the bear swims on the waves of the open sea and leaves a wake while the pools stay calm) and the input (the button that closed a menu is not passed on to the game: it does not answer a conversation and the bear does not jump). These tests are reported as *skipped* if no context can be created (no display, no OpenGL 4.3).
   On Linux servers without a graphics card they run on a virtual X server with Mesa's software renderer: `xvfb-run -a ctest --test-dir build --output-on-failure`
@@ -294,6 +307,10 @@ the animals speak and cheer when something happens on their quest.
 **The actors** (`BIBO/Scene/Actors.cpp`, `BIBO/Scene/Actor.hpp`): the bear and the animals. Every animal is an actor, so its collision sphere follows it in the physics world, it pushes the plants aside and it starts again on a restart, all the same way.
 **Events** (`BIBO/Scene/Events.hpp`): what happens on the quests and to the animals goes into one queue, in order, for the sounds and the messages.
 **Drawing** (`BIBO/Scene/SceneRenderer.cpp`): the renderers of the bear and the animals, the objects of the track and the exclamation marks; the animal classes only hold their behavior.
+The animals with fur (`BIBO/Scene/FurryRenderer.cpp`) only cost what is seen of them: the vertices of an animal are moved on the CPU and uploaded only when it is drawn (in the view or casting a shadow into it)
+and its pose changed, an animal that is away (a raccoon in the woods, a badger whose sett the bear is far from) is not drawn at all. Close to the camera all strands are drawn,
+further away fewer and wider ones, beyond 150 m only the skin (which has the colors of the fur) and beyond 300 m nothing; only the animals closer than 120 m cast shadows,
+and only into the shadow maps where their shadow can be seen (`ShadowCascade` of the slice of the view, the view frustum).
 ### The world
 The island is generated when the game starts (`BIBO/World`), nothing of it is stored in files, and it is the same every time.
 
@@ -399,13 +416,37 @@ on the salmon quest the ones the bear already ate a salmon from.
 The body is generated as a surface around its center: a low egg that tapers to a pointed snout, flat underneath. Its back and sides carry about 4500 spines: strands of the fur shader in a stiff mode
 (straight, lying back on the skin, pointed, smooth like horn and banded like real ones: light at the root, a long dark brown band and a light tip). The face and the belly have short brown fur (16000 strands),
 the eyes are small and dark (the eye shading of the bear), the nose is wet, the ears are round, and the feet with their claws hide under the spines.
-The vertices of all hedgehogs are moved on the CPU (the body and the feet separately) and uploaded once per frame; far away fewer, wider strands are drawn.
+The vertices of the hedgehogs are moved on the CPU (the body and the feet separately) and uploaded when they are seen and moved; far away fewer, wider strands are drawn (see the drawing in [The scene](#the-scene)).
 
 **The salmon** (`BIBO/Scene/CreatureMeshes.cpp`) is generated like the vegetation and drawn instanced with its shaders (`BIBO/Scene/CreatureRenderer.cpp`), so it is lit, shadowed and fogged like the rest of the world.
 It is made of three parts (head, body, tail) with pink flesh where they meet: the bear eats it part by part, and the tail is turned to wiggle.
 
 **Eating** (`BIBO/Scene/BearRig.cpp`, `IDLE_EAT`): an animation of key poses like the idle animations. The fish moves from the mouth into the front paws while the bear sits down,
 then it is held so that what is left of it is at the mouth whenever the bear bites. The player can move the bear again after the last bite.
+
+### The wild animals
+**The places where they live** (`BIBO/Scene/Wildlife.cpp`): the island is divided into cells of 24 m; in every cell a few random points (the same every time, from a hash of the cell) are dens of squirrels,
+badgers or seagulls where the kind can live (`Actors::WildHabitat`): squirrels where the forest is dense (`world::ForestDensity`, the same density the trees are scattered with), badgers where it is thin,
+both on level ground away from the floor of the track, the foot paths and the places they lead to; gulls on low land next to the sea or a pool of the track. That makes several hundred dens.
+
+**A few animals for the whole island**: only 6 squirrels, 3 badgers and 8 gulls exist. Twice a second they are counted: the ones further than 100 m from the bear leave, and the free ones settle at the closest free dens within 72 m of it
+(not closer than 20 m, they would run away at once). An animal never comes or goes where the camera would notice it (in its view and closer than 60 m); at the start and after a restart they are all there at once.
+The animals close to the bear (40 m) and the ones in view are updated every frame, the others every fourth frame with the time that passed.
+
+**Squirrels and badgers** (`BIBO/Scene/Roamer.cpp`, `BIBO/Scene/Squirrel.cpp`, `BIBO/Scene/Badger.cpp`): they share how they roam: to a spot around the den, a while there, the next spot (back towards the den when they are far from it).
+They only go where the ground is not too steep and nothing is in the way (a sphere cast in the physics world against the trunks and rocks around the bear). When the bear comes closer they stop and watch it,
+too close and they run away from it (to the side if straight away is not possible) until it is far enough, then they watch it from there. The squirrel bounds: front legs and hind legs in pairs, the body stretches and the tail streams behind it;
+at every other spot it sits up and nibbles with its paws at its mouth, at the others it searches the ground. The badger waddles in a trot with its nose low and digs with its front paws in turns where it stops;
+it is slower than a squirrel, and the bear cannot walk through it (a kinematic sphere like the hedgehogs, not during the race).
+
+**Their look** (`BIBO/Scene/SquirrelModel.cpp`, `BIBO/Scene/BadgerModel.cpp`): generated and drawn like the raccoons (`FurryRenderer`, skin and fur shaders of the bear). The red squirrel: a slim red-brown body with round haunches and a white belly,
+a round head with large dark eyes and ears with long tufts, little hands, strong hind legs with long feet and a bushy tail that stands up behind it in an S (a tube around a spline with long fur pointing out and towards the tip).
+The badger: a low, broad, wedge shaped body with coarse silver-gray fur, a black belly and short black legs with long claws, a long white head with the two black stripes over the eyes to the small ears with white tips.
+
+**Seagulls** (`BIBO/Scene/Seagull.cpp`): a gull stands at its spot and walks a few steps now and then. After a while, or when the bear comes closer than 9 m, it takes off (away from the bear), climbs and circles above its spot 8 to 15 m over the land or the water,
+gliding with a few beats of its wings in between and banking into the turn. Later it comes down a slope that ends at its spot, slows down, rears up and lands (not while the bear is close).
+It is drawn like the salmon (`CreatureMeshes.cpp`, instanced with the shaders of the vegetation): the white body with a gray back, the yellow beak with its red spot and the tail; on the ground the folded wings with black tips and the legs,
+in the air two parts per wing (to the wrist and to the tip, which flap separately, the tip follows the beat).
 
 ### The race quest
 **The quest** (`BIBO/Scene/RaceQuest.cpp`): the rules and the conversation of the race, independent of the graphics. It goes through the stages
@@ -504,7 +545,7 @@ Downloaded automatically by CMake (see `CMakeLists.txt` for the exact versions a
 * The island around the track, its vegetation, the materials and the sky: generated by the game (see [The world](#the-world))
 * Rock - http://tf3dm.com/3d-model/rock-86533.html (in the track file, the hedgehogs live where the rocks are)
 * Salmon - http://tf3dm.com/3d-model/salmon-44387.html (in the track file, no longer drawn)
-* The hedgehogs, the salmon that jump out of the water and the music: generated by the game (see [The animals](#the-animals) and [The music](#the-music))
+* The hedgehogs, the salmon that jump out of the water, the squirrels, badgers and seagulls and the music: generated by the game (see [The animals](#the-animals), [The wild animals](#the-wild-animals) and [The music](#the-music))
 * Icon (the bear cub eating a salmon): made for this game, `Icon/bibo.svg`, rendered to `Icon/bibo.png` and `Icon/bibo.ico` by [tools/build_icon.py](tools/build_icon.py)
 * Font: [DejaVu Sans](https://dejavu-fonts.github.io) (see `Font/DejaVuSans-LICENSE.txt`)
 * The chequered flag of the finish line is generated by the game

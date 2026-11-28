@@ -40,14 +40,6 @@ const glm::vec3 kMouthColor(0.1f, 0.02f, 0.02f);
 const glm::vec3 kTongueColor(0.45f, 0.13f, 0.13f);
 const glm::vec3 kClawColor(0.035f, 0.03f, 0.025f);
 
-glm::vec3 CombAlong(glm::vec3 normal, glm::vec3 wanted) {
-  glm::vec3 tangent = wanted - normal * glm::dot(wanted, normal);
-  return glm::length(tangent) > 1e-4f
-             ? glm::normalize(tangent)
-             : glm::normalize(glm::cross(normal, glm::vec3(1.0f, 0.0f, 0.0f)) +
-                              glm::vec3(0.0f, -1e-3f, 0.0f));
-}
-
 float BodyRadius(glm::vec3 direction, float girth) {
   // A well fed belly hangs down and bulges to the sides
   float belly = glm::smoothstep(0.2f, -0.8f, direction.y);
@@ -83,35 +75,6 @@ glm::vec3 HeadPoint(glm::vec3 direction) {
 
 glm::vec3 EyeDirection(bool left) {
   return glm::normalize(glm::vec3(0.45f * (left ? 1.0f : -1.0f), 0.3f, 0.84f));
-}
-
-/**
- * Small dark eye, shaded like the eyes of the bear (the color is the direction
- * in eye space)
- */
-void AddEye(FurryModelBuilder& builder, glm::vec3 center, glm::vec3 gaze,
-            float radius, int part) {
-  glm::vec3 x = glm::normalize(glm::cross(kUp, gaze));
-  glm::vec3 y = glm::cross(gaze, x);
-  builder.Sphere(14, 10, [&](glm::vec3 d) {
-    glm::vec4 color(
-        glm::vec3(glm::dot(d, x), glm::dot(d, y), glm::dot(d, gaze)) * 0.5f +
-            0.5f,
-        0.0f);
-    return builder.Add(center + d * radius, d, color, SkinnedModel::kEye, part);
-  });
-}
-
-void AddFurryEllipsoid(FurryModelBuilder& builder, glm::vec3 center,
-                       glm::vec3 radii, glm::vec3 color, float fur_length,
-                       glm::vec3 comb, int part) {
-  std::size_t first = builder.Sphere(14, 10, [&](glm::vec3 d) {
-    glm::vec3 normal = glm::normalize(d / radii);
-    return builder.Add(center + d * radii, normal, glm::vec4(color, fur_length),
-                       SkinnedModel::kFur, part, false,
-                       CombAlong(normal, comb));
-  });
-  builder.GrowFur(first, builder.TriangleCount());
 }
 
 /**
@@ -152,12 +115,12 @@ void AddFingers(FurryModelBuilder& builder, glm::vec3 base, float length,
  */
 void AddLeg(FurryModelBuilder& builder, float length, glm::vec3 upper_radii,
             float paw_length, int part) {
-  AddFurryEllipsoid(builder, glm::vec3(0.0f, -0.25f * length, 0.0f),
-                    upper_radii, glm::mix(kBackColor, kLegColor, 0.3f), 0.6f,
-                    -kUp, part);
-  AddFurryEllipsoid(builder, glm::vec3(0.0f, -0.65f * length, 0.0f),
-                    glm::vec3(0.035f, 0.3f * length, 0.039f), kLegColor, 0.35f,
-                    -kUp, part);
+  builder.FurryEllipsoid(glm::vec3(0.0f, -0.25f * length, 0.0f), upper_radii,
+                         glm::mix(kBackColor, kLegColor, 0.3f), 0.6f, -kUp,
+                         part);
+  builder.FurryEllipsoid(glm::vec3(0.0f, -0.65f * length, 0.0f),
+                         glm::vec3(0.035f, 0.3f * length, 0.039f), kLegColor,
+                         0.35f, -kUp, part);
   glm::vec3 paw(0.0f, -length + 0.014f, 0.3f * paw_length);
   builder.Ellipsoid(paw, glm::vec3(0.035f, 0.014f, paw_length), 12, 8,
                     glm::vec4(kPawColor, 0.0f), SkinnedModel::kFur, part);
@@ -225,9 +188,9 @@ RaccoonModel RaccoonModel::Build(float girth) {
   builder.GrowFur(first_head_triangle, last_head_triangle);
   // The fur follows the smoothed normals: backwards on the body and on the head
   for (std::size_t v = 0; v < model.positions.size(); ++v) {
-    model.combs[v] = CombAlong(model.normals[v], model.parts[v] == kBody
-                                                     ? kBackwards - 0.4f * kUp
-                                                     : kBackwards - 0.2f * kUp);
+    model.combs[v] = FurryModelBuilder::CombAlong(
+        model.normals[v], model.parts[v] == kBody ? kBackwards - 0.4f * kUp
+                                                  : kBackwards - 0.2f * kUp);
   }
 
   // Black nose at the tip of the muzzle, the mouth in the hollow under it
@@ -244,9 +207,9 @@ RaccoonModel RaccoonModel::Build(float girth) {
     // Dark shiny eyes in the mask
     bool left = side > 0.0f;
     glm::vec3 eye = EyeDirection(left);
-    AddEye(builder, HeadPoint(eye) - eye * 0.01f,
-           glm::normalize(glm::vec3(0.3f * side, 0.05f, 0.95f)), kEyeRadius,
-           kHead);
+    builder.Eye(HeadPoint(eye) - eye * 0.01f,
+                glm::normalize(glm::vec3(0.3f * side, 0.05f, 0.95f)),
+                kEyeRadius, kHead);
 
     // Pointed ears, dark inside with white rims
     glm::vec3 ear_direction =
@@ -264,7 +227,7 @@ RaccoonModel RaccoonModel::Build(float girth) {
       glm::vec3 normal = glm::normalize(d / radii);
       return builder.Add(ear_center + d * radii, normal,
                          glm::vec4(color, 0.25f), SkinnedModel::kFur, kHead,
-                         false, CombAlong(normal, kUp));
+                         false, FurryModelBuilder::CombAlong(normal, kUp));
     });
     builder.GrowFur(first, builder.TriangleCount());
   }
@@ -273,8 +236,8 @@ RaccoonModel RaccoonModel::Build(float girth) {
   // tongue and small teeth on it
   glm::vec3 chin_center =
       hollow + glm::vec3(0.0f, -0.003f, -0.004f) - kRaccoonJaw;
-  AddFurryEllipsoid(builder, chin_center, glm::vec3(0.048f, 0.026f, 0.058f),
-                    kWhiteColor * 0.8f, 0.3f, kBackwards - kUp, kJaw);
+  builder.FurryEllipsoid(chin_center, glm::vec3(0.048f, 0.026f, 0.058f),
+                         kWhiteColor * 0.8f, 0.3f, kBackwards - kUp, kJaw);
   builder.Ellipsoid(chin_center + glm::vec3(0.0f, 0.02f, 0.0f),
                     glm::vec3(0.028f, 0.01f, 0.038f), 10, 6,
                     glm::vec4(kTongueColor, 0.0f), SkinnedModel::kTongue, kJaw);
@@ -313,7 +276,7 @@ RaccoonModel RaccoonModel::Build(float girth) {
     return builder.Add(position, normal,
                        glm::vec4(glm::mix(kTailLight, kTailDark, dark), 1.0f),
                        SkinnedModel::kFur, kTail, false,
-                       CombAlong(normal, kBackwards));
+                       FurryModelBuilder::CombAlong(normal, kBackwards));
   });
   builder.GrowFur(first_tail, builder.TriangleCount());
   return model;

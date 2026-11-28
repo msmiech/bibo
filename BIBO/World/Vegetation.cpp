@@ -49,6 +49,26 @@ glm::quat RotationBetween(glm::vec3 from, glm::vec3 to) {
 }
 
 /**
+ * @param height Of the ground at the position, track: what the position is
+ * next to
+ */
+float ForestDensityAt(glm::vec2 position, float height,
+                      const TrackPath::Nearest& track) {
+  float forest =
+      Smoothstep(-0.3f, 0.2f,
+                 noise::Fbm(position * 0.011f, 3, WorldGenerator::kSeed + 60u));
+  if (track.found) {
+    float from_floor = std::abs(track.lateral) - track.floor_half_width;
+    if (from_floor > 1.0f && from_floor < 24.0f) {
+      // trees on the slopes left and right of the track
+      forest = std::max(forest, 0.92f);
+    }
+  }
+  // bare mountain tops
+  return forest * (1.0f - Smoothstep(34.0f, 50.0f, height));
+}
+
+/**
  * Where something could be placed and what is there
  */
 struct Site {
@@ -202,9 +222,7 @@ class Scatterer {
     }
     result.track = world_.GetPath().FindNearest(point);
     result.material = world_.Material(result.position, result.normal);
-    result.forest =
-        Smoothstep(-0.3f, 0.2f,
-                   noise::Fbm(point * 0.011f, 3, WorldGenerator::kSeed + 60u));
+    result.forest = ForestDensityAt(point, result.position.y, result.track);
     if (result.track.found) {
       float from_floor =
           std::abs(result.track.lateral) - result.track.floor_half_width;
@@ -212,19 +230,11 @@ class Scatterer {
                         result.position.y < result.track.floor_height + 1.8f;
       result.trail_distance =
           std::abs(result.track.trail_lateral) - TrackPath::kTrailHalfWidth;
-      if (from_floor > 1.0f && from_floor < 24.0f) {
-        result.forest =
-            std::max(result.forest,
-                     0.92f);  // trees on the slopes left and right of the track
-      }
     }
     const Landmarks& landmarks = world_.GetLandmarks();
     result.path_distance =
         landmarks.PathDistance(point) - Landmarks::kPathHalfWidth;
     result.clearing = landmarks.PointAt(point) >= 0;
-    result.forest *=
-        // bare mountain tops
-        1.0f - Smoothstep(34.0f, 50.0f, result.position.y);
     result.snow =
         world_.SnowCover(result.position, result.normal, 1.0f, result.material);
     return true;
@@ -685,6 +695,11 @@ std::vector<Instance> Scatter(const WorldGenerator& world, ColumnKey column,
     scatterer.ScatterSmall();
   }
   return std::move(scatterer.instances);
+}
+
+float ForestDensity(const WorldGenerator& world, glm::vec2 position) {
+  return ForestDensityAt(position, world.Height(position),
+                         world.GetPath().FindNearest(position));
 }
 
 float ModelHeight(Model model) {

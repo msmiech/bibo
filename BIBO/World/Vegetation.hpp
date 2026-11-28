@@ -89,6 +89,14 @@ std::vector<Instance> Scatter(
     std::vector<physics::ShapePart>* collision = nullptr);
 
 /**
+ * How dense the forest is at a point of the ground plane: 0 in a clearing, 1 in
+ * the deep forest (the slopes beside the race track are wooded, the tops of the
+ * mountains are bare). The trees are scattered with it, and the animals of the
+ * forest live where it is dense.
+ */
+float ForestDensity(const WorldGenerator& world, glm::vec2 position);
+
+/**
  * Height of the model at scale 1 (e.g. for the bounding sphere)
  */
 float ModelHeight(Model model);

@@ -110,6 +110,24 @@ class FurryModelBuilder {
   void GrowFurAndSpines(std::size_t first_triangle, std::size_t last_triangle);
   std::size_t TriangleCount() const { return model_.indices.size() / 3; }
 
+  /**
+   * @return The direction closest to the wanted one that lies in the surface
+   * (for the fur: combed along the surface)
+   */
+  static glm::vec3 CombAlong(glm::vec3 normal, glm::vec3 wanted);
+  /**
+   * Small dark eye, shaded like the eyes of the bear (the color is the
+   * direction in eye space)
+   * @param gaze Where it looks (model space, length 1)
+   */
+  void Eye(glm::vec3 center, glm::vec3 gaze, float radius, int part);
+  /**
+   * An ellipsoid with fur of one color and length (0 to 1), combed towards a
+   * direction
+   */
+  void FurryEllipsoid(glm::vec3 center, glm::vec3 radii, glm::vec3 color,
+                      float fur_length, glm::vec3 comb, int part);
+
  private:
   FurryModel& model_;
 };

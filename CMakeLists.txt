@@ -227,6 +227,10 @@ add_library(bibo_core STATIC
 	BIBO/Scene/Actor.hpp
 	BIBO/Scene/Actors.cpp
 	BIBO/Scene/Actors.hpp
+	BIBO/Scene/Badger.cpp
+	BIBO/Scene/Badger.hpp
+	BIBO/Scene/BadgerModel.cpp
+	BIBO/Scene/BadgerModel.hpp
 	BIBO/Scene/Bear.cpp
 	BIBO/Scene/Bear.hpp
 	BIBO/Scene/BearCharacter.cpp
@@ -274,6 +278,8 @@ add_library(bibo_core STATIC
 	BIBO/Scene/RaceQuest.hpp
 	BIBO/Scene/RestingBear.cpp
 	BIBO/Scene/RestingBear.hpp
+	BIBO/Scene/Roamer.cpp
+	BIBO/Scene/Roamer.hpp
 	BIBO/Scene/Salmon.cpp
 	BIBO/Scene/Salmon.hpp
 	BIBO/Scene/SalmonQuest.cpp
@@ -282,12 +288,20 @@ add_library(bibo_core STATIC
 	BIBO/Scene/Scene.hpp
 	BIBO/Scene/SceneRenderer.cpp
 	BIBO/Scene/SceneRenderer.hpp
+	BIBO/Scene/Seagull.cpp
+	BIBO/Scene/Seagull.hpp
+	BIBO/Scene/Squirrel.cpp
+	BIBO/Scene/Squirrel.hpp
+	BIBO/Scene/SquirrelModel.cpp
+	BIBO/Scene/SquirrelModel.hpp
 	BIBO/Scene/StoneCircle.hpp
 	BIBO/Scene/StonesQuest.cpp
 	BIBO/Scene/StonesQuest.hpp
 	BIBO/Scene/TalkPartner.hpp
 	BIBO/Scene/ViewFrustum.cpp
 	BIBO/Scene/ViewFrustum.hpp
+	BIBO/Scene/Wildlife.cpp
+	BIBO/Scene/Wildlife.hpp
 	BIBO/UI/Menu.cpp
 	BIBO/UI/Menu.hpp
 	BIBO/Util/Console.hpp

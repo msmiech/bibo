@@ -8,6 +8,7 @@
 #include <memory>
 #include <vector>
 
+#include "../Render/ShadowCascades.hpp"
 #include "../Resources/Shader.hpp"
 #include "BearRenderer.hpp"
 #include "FurryModel.hpp"
@@ -18,10 +19,16 @@ namespace scene {
 /**
  * Draws animals made of rigid parts (FurryModel) like the bear (the shaders of
  * the BearRenderer): the skin with the eyes and the nose, the fur and the
- * spines (stiff, banded strands). The vertices of all animals are moved on the
- * CPU when they are drawn (as SetPose placed them last) and uploaded once per
- * frame, the strands are generated on the GPU. Far away fewer, wider strands
- * are drawn. Needs an OpenGL context.
+ * spines (stiff, banded strands). The vertices of an animal are moved on the
+ * CPU (as SetPose placed it last) and uploaded, the strands are generated on
+ * the GPU.
+ *
+ * An animal only costs what is seen of it: its vertices are moved and uploaded
+ * when it is drawn and its pose changed since they were moved last, so an
+ * animal behind the camera or one that stands still costs nothing. Far away
+ * fewer, wider strands are drawn, further away only the skin, and beyond
+ * kDrawDistance nothing; only the animals close to the camera cast shadows.
+ * Needs an OpenGL context.
  */
 class FurryRenderer {
  public:
@@ -44,8 +51,17 @@ class FurryRenderer {
     float radius = 1.0f;
   };
 
+  // Animals further from the camera than this cast no shadow (it would be
+  // smaller than a few texels of the shadow map), are drawn without strands
+  // (only the skin, which has the colors of the fur), are not drawn at all
+  static constexpr float kShadowDistance = 120.0f, kFurDistance = 150.0f,
+                         kDrawDistance = 300.0f;
+  // The shadow of an animal lies within this many times its radius of it (the
+  // sun of the island is low)
+  static constexpr float kShadowReach = 4.0f;
+
   /**
-   * @param count Number of animals
+   * @param count Number of animals. They are hidden until they get a pose.
    */
   FurryRenderer(FurryModel model, std::size_t count, const Strands& strands,
                 const Bounds& bounds);
@@ -62,32 +78,57 @@ class FurryRenderer {
   void SetPose(std::size_t index, const std::vector<glm::mat4>& parts,
                float bristle = 0.0f);
   /**
-   * Only the surfaces (e.g. into the shadow map), the shader needs a "position"
-   * attribute at location 0
+   * The animal is not there (e.g. a raccoon in the woods): it is not drawn
+   * until it gets a pose again
    */
-  void DrawSurfaces(Shader* shader);
+  void SetHidden(std::size_t index);
+  /**
+   * Only the surfaces into a shadow map: the animals whose shadow can be seen
+   * in it. That is an animal close enough to the camera, whose shadow (which
+   * lies on the ground next to it) can be in the view of the camera and in the
+   * slice of the view that the map is for. The shader needs a "position"
+   * attribute at location 0.
+   * @param frustum What the camera sees, eye: its position
+   */
+  void DrawShadow(Shader* shader, const render::ShadowCascade& cascade,
+                  const ViewFrustum& frustum, glm::vec3 eye);
+  /**
+   * @return Number of animals drawn by the last DrawShadow
+   */
+  int GetShadowCount() const { return shadow_count_; }
   /**
    * Skin, eyes, fur and spines with lighting and shadows (the animals outside
-   * of the frustum are left out)
+   * of the frustum and the ones too far away are left out)
    */
   void DrawShaded(const BearRenderContext& context, const ViewFrustum& frustum);
   /**
    * @return Number of animals drawn by the last DrawShaded
    */
   int GetDrawnCount() const { return drawn_count_; }
+  std::size_t GetCount() const { return count_; }
+  /**
+   * @return How many times the vertices of an animal were moved (and uploaded)
+   * since the last call
+   */
+  int TakeMovedCount();
   const FurryModel& GetModel() const { return model_; }
 
  private:
   // The pose an animal was given and whether its vertices have been moved there
-  // yet
+  // (and uploaded) yet
   struct Pose {
     std::vector<glm::mat4> parts;
     float bristle = 0.0f;
-    bool moved = true;
+    bool hidden = true;
+    bool stale = false;
   };
 
   void MoveVertices(std::size_t index);
-  void Upload();
+  /**
+   * The vertices of the animals that are about to be drawn to the graphics
+   * card, if their pose changed
+   */
+  void Upload(const std::vector<std::size_t>& drawn);
   void BindVertices(std::size_t index);
 
   FurryModel model_;
@@ -111,8 +152,9 @@ class FurryRenderer {
   std::vector<Pose> poses_;
   std::vector<glm::vec3> centers_;
   std::vector<float> radii_;
-  bool uploaded_ = false;
   int drawn_count_ = 0;
+  int shadow_count_ = 0;
+  int moved_count_ = 0;
 };
 }  // namespace scene
 }  // namespace bibo

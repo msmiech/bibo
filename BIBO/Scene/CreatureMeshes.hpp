@@ -1,15 +1,18 @@
 #ifndef BIBO_SCENE_CREATUREMESHES_HPP_
 #define BIBO_SCENE_CREATUREMESHES_HPP_
+#include <glm/glm.hpp>
+
 #include "../World/VegetationMeshes.hpp"
 
 namespace bibo {
 namespace scene {
 /**
- * The salmon and the splashes of water as parts that move separately, and the
- * glowing exclamation mark above the beaver that offers a quest (drawn by the
- * CreatureRenderer, the hedgehogs and the beaver are drawn like the bear, see
- * FurryModel). In model space +Z is forward and +Y up, the origin is in the
- * middle of the fish, which is 1 long.
+ * The salmon, the seagulls and the splashes of water as parts that move
+ * separately, and the glowing exclamation mark above the beaver that offers a
+ * quest (drawn by the CreatureRenderer, the hedgehogs and the beaver are drawn
+ * like the bear, see FurryModel). In model space +Z is forward and +Y up, the
+ * origin is in the middle of the fish, which is 1 long, and in the middle of
+ * the body of the seagull, which is about 0.55 long.
  */
 enum class CreatureModel {
   kSalmonHead,  // from the gills to the snout (eaten first)
@@ -22,6 +25,19 @@ enum class CreatureModel {
   kQuestMarker,
   // the same in blue: a quest that was completed and can be done again
   kQuestMarkerRepeatable,
+  // The seagull: the white body with the head, the yellow beak and the tail
+  kSeagullBody,
+  // both wings folded on its back, for a gull on the ground (origin of the
+  // body)
+  kSeagullFoldedWings,
+  kSeagullLegs,  // hanging from the body to the ground (origin of the body)
+  // The spread wings of a gull in the air, each in two parts that flap
+  // separately: from the shoulder (the origin) to the wrist, and from the wrist
+  // (the origin) to the tip
+  kSeagullWingInnerLeft,
+  kSeagullWingInnerRight,
+  kSeagullWingOuterLeft,
+  kSeagullWingOuterRight,
   kCount
 };
 constexpr int kCreatureModelCount = static_cast<int>(CreatureModel::kCount);
@@ -29,6 +45,13 @@ constexpr int kCreatureModelCount = static_cast<int>(CreatureModel::kCount);
 // Where the parts of the salmon meet (along its length, -0.5 tail to 0.5 snout)
 constexpr float kSalmonHeadJoint = 0.2f;
 constexpr float kSalmonTailJoint = -0.15f;
+
+// The seagull: where the left wing grows out of the body (the right one
+// mirrored), the wrist in the space of the inner wing, and how high the middle
+// of the body is above the ground when it stands
+constexpr glm::vec3 kSeagullShoulder(0.055f, 0.035f, 0.05f);
+constexpr glm::vec3 kSeagullWrist(0.27f, 0.0f, 0.01f);
+constexpr float kSeagullStandHeight = 0.19f;
 
 /**
  * Generated, the same every time

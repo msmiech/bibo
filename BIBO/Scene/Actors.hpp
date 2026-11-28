@@ -18,6 +18,7 @@
 #include "RestingBear.hpp"
 #include "Salmon.hpp"
 #include "StoneCircle.hpp"
+#include "Wildlife.hpp"
 
 namespace bibo {
 namespace world {
@@ -29,9 +30,10 @@ namespace scene {
  * the track, the salmon that jump out of its pools, Bober the beaver at the
  * start, Mishka who lies at the largest pool and watches the salmon, Chonk the
  * raccoon at the trailhead of the foot paths, the raccoons that come out of the
- * woods to cheer for the bear, and the stone circle on the hill. Every animal
- * is an Actor: its collision sphere follows it in the physics world and it
- * pushes the plants aside, all the same way.
+ * woods to cheer for the bear, the wild animals that roam the island around the
+ * bear (Wildlife: squirrels, badgers and seagulls), and the stone circle on the
+ * hill. Every animal is an Actor: its collision sphere follows it in the
+ * physics world and it pushes the plants aside, all the same way.
  *
  * Only the behavior, the scene draws them (SceneRenderer) and tells them what
  * happens on the quests (Situation).
@@ -146,6 +148,7 @@ class Actors {
   Raccoon& GetChonk() { return *chonk_; }
   const Raccoon& GetChonk() const { return *chonk_; }
   const RaccoonFans& GetFans() const { return *fans_; }
+  const Wildlife& GetWildlife() const { return *wildlife_; }
   StoneCircle& GetStoneCircle() { return stones_; }
   const StoneCircle& GetStoneCircle() const { return stones_; }
 
@@ -165,8 +168,31 @@ class Actors {
    */
   void InitRaccoons();
   /**
+   * The squirrels in the forest, the badgers at its edges and the seagulls on
+   * the shores
+   */
+  void InitWildlife();
+  /**
+   * Can a squirrel or a badger walk there: dry land, not in a cave and not on
+   * the floor of the race track (where the hedgehogs live and the race is run)
+   */
+  bool WildGround(glm::vec2 position, float& height) const;
+  /**
+   * Is the way between two points on the ground free of trees and rocks (as far
+   * as the physics world knows them: around the bear)?
+   */
+  bool WildPath(glm::vec3 from, glm::vec3 to) const;
+  /**
+   * Can a gull stand there: low land next to the water, not in a cave
+   */
+  bool Shore(glm::vec2 position, float& height) const;
+  /**
+   * Could an animal of a kind live at a point?
+   */
+  bool WildHabitat(Wildlife::Kind kind, glm::vec2 position) const;
+  /**
    * The animal is in the world from now on (its collision sphere if it is
-   * solid)
+   * solid and there)
    */
   void Add(Animal& animal, Actor actor);
   /**
@@ -203,6 +229,7 @@ class Actors {
   int mishka_pool_ = -1;
   std::unique_ptr<Raccoon> chonk_;
   std::unique_ptr<RaccoonFans> fans_;
+  std::unique_ptr<Wildlife> wildlife_;
   StoneCircle stones_;
   // All animals
   std::vector<Actor> actors_;

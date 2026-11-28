@@ -8,6 +8,7 @@
 
 #include "../Util/Console.hpp"
 #include "../World/Landmarks.hpp"
+#include "../World/Vegetation.hpp"
 #include "../World/World.hpp"
 #include "HedgehogRenderer.hpp"
 
@@ -39,6 +40,14 @@ const float kCheerLinger = 4.5f;
 // out
 const float kFanAheadMin = 8.0f, kFanAheadMax = 24.0f, kFanSideMin = 4.5f,
             kFanSideMax = 16.0f, kFanWoodsMin = 9.0f, kFanWoodsMax = 14.0f;
+// Squirrels live where the forest is at least this dense, badgers where it is
+// thinner than the second number (at its edges and in the clearings)
+const float kSquirrelForest = 0.55f, kBadgerForest = 0.6f;
+// A den is on ground that does not rise or fall more than this over a meter
+const float kDenSlope = 0.6f;
+// The shore of the gulls: this high above the water at most, with water within
+// this distance
+const float kShoreHeight = 1.6f, kShoreWater = 7.0f;
 // Rings on the water where something splashed: radius and depth of the dent,
 // and how much they grow with every droplet of the splash
 const float kSplashRadius = 0.25f, kSplashRadiusPerDroplet = 0.015f;
@@ -63,13 +72,14 @@ Actors::Actors(std::unique_ptr<Bear> bear, const Homes& homes,
   Add(*beaver_, Actor());
   InitMishka();
   InitRaccoons();
+  InitWildlife();
 }
 
 Actors::~Actors() = default;
 
 void Actors::Add(Animal& animal, Actor actor) {
   actor.animal = &animal;
-  if (actor.solid) {
+  if (actor.solid && animal.IsVisible()) {
     actor.body = physics_.CreateKinematicSphere(animal.GetColliderCenter(),
                                                 animal.GetColliderRadius());
   }
@@ -260,6 +270,111 @@ void Actors::InitRaccoons() {
        << ")" << endl;
 }
 
+void Actors::InitWildlife() {
+  Wildlife::Island island;
+  island.habitat = [this](Wildlife::Kind kind, vec2 position) {
+    return WildHabitat(kind, position);
+  };
+  island.ground = [this](vec2 position, float& height) {
+    return WildGround(position, height);
+  };
+  island.path = [this](vec3 from, vec3 to) { return WildPath(from, to); };
+  island.shore = [this](vec2 position, float& height) {
+    return Shore(position, height);
+  };
+  // A gull flies over the land, the water and the roofs of the caves
+  const world::WorldGenerator* generator = &world_.GetGenerator();
+  island.surface = [generator](vec2 position) {
+    return std::max({generator->Height(position), generator->GetSeaLevel(),
+                     generator->CaveRoofTop(position)});
+  };
+  wildlife_ = make_unique<Wildlife>(std::move(island));
+
+  // The squirrels are too small and too quick to be in the way, the gulls fly
+  // off; the bear cannot walk through a badger
+  Actor squirrel;
+  squirrel.solid = false;
+  for (Squirrel& animal : wildlife_->GetSquirrels()) {
+    Add(animal, squirrel);
+  }
+  Actor badger;
+  badger.solid_while_racing = false;
+  for (Badger& animal : wildlife_->GetBadgers()) {
+    Add(animal, badger);
+  }
+  Actor seagull;
+  seagull.solid = false;
+  seagull.foliage_scale = 0.0f;
+  for (Seagull& animal : wildlife_->GetSeagulls()) {
+    Add(animal, seagull);
+  }
+}
+
+bool Actors::WildGround(vec2 position, float& height) const {
+  if (!RaccoonGround(position, height)) {
+    return false;
+  }
+  world::TrackPath::Nearest nearest =
+      world_.GetGenerator().GetPath().FindNearest(position);
+  return !nearest.found ||
+         std::abs(nearest.lateral) > nearest.floor_half_width + 2.0f;
+}
+
+bool Actors::WildPath(vec3 from, vec3 to) const {
+  // A hit is in the way when it is clearly above the ground (a trunk, a rock)
+  const vec3 lift(0.0f, 0.7f, 0.0f);
+  physics::RayHit hit;
+  return !physics_.CastSphere(from + lift, to - from, 0.25f, hit, true) ||
+         hit.position.y <= world_.GetGenerator().Height(
+                               vec2(hit.position.x, hit.position.z)) +
+                               0.45f;
+}
+
+bool Actors::Shore(vec2 position, float& height) const {
+  const world::WorldGenerator& generator = world_.GetGenerator();
+  height = generator.Height(position);
+  return height > generator.GetSeaLevel() + 0.12f &&
+         height < generator.GetSeaLevel() + kShoreHeight &&
+         generator.CaveRoofTop(position) < -1000.0f;
+}
+
+bool Actors::WildHabitat(Wildlife::Kind kind, vec2 position) const {
+  const world::WorldGenerator& generator = world_.GetGenerator();
+  float height;
+  if (kind == Wildlife::Kind::kSeagull) {
+    if (!Shore(position, height)) {
+      return false;
+    }
+    // Next to the water (the sea or a pool of the track)
+    for (int i = 0; i < 8; ++i) {
+      float angle = 0.785398f * static_cast<float>(i);
+      if (generator.Height(
+              position + kShoreWater * vec2(std::cos(angle), std::sin(angle))) <
+          generator.GetSeaLevel() - 0.1f) {
+        return true;
+      }
+    }
+    return false;
+  }
+  // Squirrels and badgers: on level ground away from the foot paths and the
+  // places they lead to
+  float east, north;
+  const world::Landmarks& landmarks = generator.GetLandmarks();
+  if (!WildGround(position, height) ||
+      !WildGround(position + vec2(1.0f, 0.0f), east) ||
+      !WildGround(position + vec2(0.0f, 1.0f), north) ||
+      std::abs(east - height) > kDenSlope ||
+      std::abs(north - height) > kDenSlope ||
+      landmarks.PathDistance(position) <
+          world::Landmarks::kPathHalfWidth + 1.5f ||
+      landmarks.PointAt(position) >= 0) {
+    return false;
+  }
+  float forest = world::ForestDensity(generator, position);
+  return kind == Wildlife::Kind::kSquirrel ? forest > kSquirrelForest
+                                           : forest < kBadgerForest;
+}
+
 bool Actors::RaccoonGround(vec2 position, float& height) const {
   const world::WorldGenerator& generator = world_.GetGenerator();
   height = generator.Height(position);
@@ -400,6 +515,16 @@ void Actors::Update(float time_delta, const Situation& situation,
     events.Push(AnimalEvent::kRaccoonChatter);
   }
 
+  // The squirrels, the badgers and the gulls live around the bear; they come
+  // and go where the camera does not see it
+  Wildlife::Viewer viewer;
+  viewer.position = camera_.GetPosition();
+  ViewFrustum frustum = camera_.GetViewFrustum();
+  viewer.sees = [frustum](vec3 point) {
+    return frustum.SphereInFrustum(point, 1.5f) != ViewFrustum::kOutside;
+  };
+  wildlife_->Update(time_delta, bear, bear_head, viewer);
+
   // Salmon jump out of the water when the bear comes close and it catches them
   // (not during the race: the bear has no time to eat)
   int pool = salmon_->Update(
@@ -484,7 +609,9 @@ void Actors::UpdateMishka(float time_delta, bool talking) {
 void Actors::UpdateBodies(float time_delta, bool racing) {
   for (Actor& actor : actors_) {
     vec3 center = actor.animal->GetColliderCenter();
-    bool solid = actor.solid && (!racing || actor.solid_while_racing);
+    // Not while it is away (a badger whose sett the bear is far from)
+    bool solid = actor.solid && (!racing || actor.solid_while_racing) &&
+                 actor.animal->IsVisible();
     if (!solid && actor.body != physics::kInvalidBody) {
       physics_.RemoveBody(actor.body);
       actor.body = physics::kInvalidBody;
@@ -508,8 +635,10 @@ void Actors::Restart() {
                              kNoRotation, 0.0f);
     }
   }
-  // The raccoons that cheer come out of the woods as at the start
+  // The raccoons that cheer come out of the woods as at the start, the wild
+  // animals settle around the bear again
   fans_->Reset();
+  wildlife_->Reset();
   salmon_->Reset();
   carried_pool_ = eaten_pool_ = -1;
   cheer_linger_ = 0.0f;

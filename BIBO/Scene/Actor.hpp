@@ -8,8 +8,9 @@ namespace bibo {
 namespace scene {
 /**
  * What the scene needs of every animal (the hedgehogs, the beaver, Mishka, the
- * raccoons) to put it into the world: its collision sphere (around its body),
- * whether it is out, how it starts again
+ * raccoons, the squirrels, the badgers, the seagulls) to put it into the world:
+ * its collision sphere (around its body), whether it is out, how it starts
+ * again
  */
 class Animal {
  public:
@@ -18,8 +19,8 @@ class Animal {
   virtual glm::vec3 GetColliderCenter() const = 0;
   virtual float GetColliderRadius() const = 0;
   /**
-   * @return false while it is away (e.g. a raccoon in the woods): it is not in
-   * the way of anything then
+   * @return false while it is away (e.g. a raccoon in the woods, a badger whose
+   * sett the bear is far from): it is not in the way of anything then
    */
   virtual bool IsVisible() const { return true; }
   /**

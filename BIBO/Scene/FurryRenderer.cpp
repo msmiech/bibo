@@ -129,23 +129,38 @@ void FurryRenderer::SetPose(std::size_t index,
   if (index >= count_ || parts.empty()) {
     return;
   }
-  // The vertices are only moved when the animal is drawn (the scene may be
-  // updated more often than drawn, e.g. in the tests)
   Pose& pose = poses_[index];
+  bool was_hidden = pose.hidden;
+  pose.hidden = false;
+  // An animal that did not move keeps its vertices
+  if (!was_hidden && pose.bristle == bristle && pose.parts == parts) {
+    return;
+  }
+  // The vertices are only moved when the animal is drawn (it may be out of
+  // view, and the scene may be updated more often than drawn)
   pose.parts = parts;
   pose.bristle = bristle;
-  pose.moved = false;
+  pose.stale = true;
   radii_[index] = bounds_.radius * glm::length(glm::vec3(parts[0][0]));
   centers_[index] = glm::vec3(parts[0] * glm::vec4(bounds_.center, 1.0f));
-  uploaded_ = false;
+}
+
+void FurryRenderer::SetHidden(std::size_t index) {
+  if (index < count_) {
+    poses_[index].hidden = true;
+  }
+}
+
+int FurryRenderer::TakeMovedCount() {
+  int count = moved_count_;
+  moved_count_ = 0;
+  return count;
 }
 
 void FurryRenderer::MoveVertices(std::size_t index) {
   Pose& pose = poses_[index];
-  if (pose.moved) {
-    return;
-  }
-  pose.moved = true;
+  pose.stale = false;
+  ++moved_count_;
   std::vector<glm::mat3> rotations(pose.parts.begin(), pose.parts.end());
   glm::vec4* block =
       staging_.data() +
@@ -166,21 +181,37 @@ void FurryRenderer::MoveVertices(std::size_t index) {
   }
 }
 
-void FurryRenderer::Upload() {
-  if (uploaded_) {
+void FurryRenderer::Upload(const std::vector<std::size_t>& drawn) {
+  std::vector<std::size_t> moved;
+  for (std::size_t i : drawn) {
+    if (poses_[i].stale) {
+      MoveVertices(i);
+      moved.push_back(i);
+    }
+  }
+  if (moved.empty()) {
     return;
   }
-  for (std::size_t i = 0; i < count_; ++i) {
-    MoveVertices(i);
-  }
   glBindBuffer(GL_ARRAY_BUFFER, skin_buffer_);
-  // Orphaning: new memory while the graphics card may still draw the last frame
-  glBufferData(GL_ARRAY_BUFFER, staging_.size() * sizeof(glm::vec4), nullptr,
-               GL_STREAM_DRAW);
-  glBufferSubData(GL_ARRAY_BUFFER, 0, staging_.size() * sizeof(glm::vec4),
-                  staging_.data());
+  if (moved.size() * 2 > count_) {
+    // Most of them: everything at once. Orphaning: new memory while the
+    // graphics card may still draw the last frame (the blocks of the animals
+    // that were not moved keep what they had)
+    glBufferData(GL_ARRAY_BUFFER, staging_.size() * sizeof(glm::vec4), nullptr,
+                 GL_STREAM_DRAW);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, staging_.size() * sizeof(glm::vec4),
+                    staging_.data());
+  } else {
+    // A few: only their blocks
+    for (std::size_t i : moved) {
+      glBufferSubData(
+          GL_ARRAY_BUFFER, static_cast<GLintptr>(i) * block_size_,
+          static_cast<GLsizeiptr>(vertex_count_) * kVertexSize,
+          staging_.data() +
+              i * static_cast<std::size_t>(block_size_) / sizeof(glm::vec4));
+    }
+  }
   glBindBuffer(GL_ARRAY_BUFFER, 0);
-  uploaded_ = true;
 }
 
 void FurryRenderer::BindVertices(std::size_t index) {
@@ -188,14 +219,38 @@ void FurryRenderer::BindVertices(std::size_t index) {
                      static_cast<GLintptr>(index) * block_size_, kVertexSize);
 }
 
-void FurryRenderer::DrawSurfaces(Shader* shader) {
-  Upload();
+void FurryRenderer::DrawShadow(Shader* shader,
+                               const render::ShadowCascade& cascade,
+                               const ViewFrustum& frustum, glm::vec3 eye) {
+  std::vector<std::size_t> casters;
+  for (std::size_t i = 0; i < count_; ++i) {
+    if (poses_[i].hidden) {
+      continue;
+    }
+    float distance = glm::distance(eye, centers_[i]);
+    float reach = kShadowReach * radii_[i];
+    // The map is for what the camera sees between two depths. A shadow in the
+    // view is at most as deep as the animal is far away, and at least half as
+    // deep (at the edge of a wide view)
+    bool in_slice = distance - reach < cascade.split_far &&
+                    0.5f * distance + reach > cascade.split_near;
+    if (distance < kShadowDistance && in_slice &&
+        frustum.SphereInFrustum(centers_[i], reach) != ViewFrustum::kOutside &&
+        cascade.Contains(centers_[i], radii_[i])) {
+      casters.push_back(i);
+    }
+  }
+  shadow_count_ = static_cast<int>(casters.size());
+  if (casters.empty()) {
+    return;
+  }
+  Upload(casters);
   if (shader->GetUniformLocation("model") >= 0) {
     SetMatrix(shader, "model",
               glm::mat4(1.0f));  // the vertices are in world space
   }
   glBindVertexArray(vertex_array_);
-  for (std::size_t i = 0; i < count_; ++i) {
+  for (std::size_t i : casters) {
     BindVertices(i);
     glDrawElements(GL_TRIANGLES, index_count_, GL_UNSIGNED_INT, nullptr);
   }
@@ -204,11 +259,12 @@ void FurryRenderer::DrawSurfaces(Shader* shader) {
 
 void FurryRenderer::DrawShaded(const BearRenderContext& context,
                                const ViewFrustum& frustum) {
-  Upload();
   std::vector<std::size_t> visible;
   for (std::size_t i = 0; i < count_; ++i) {
-    if (frustum.SphereInFrustum(centers_[i], radii_[i]) !=
-        ViewFrustum::kOutside) {
+    if (!poses_[i].hidden &&
+        glm::distance(context.eye, centers_[i]) < kDrawDistance &&
+        frustum.SphereInFrustum(centers_[i], radii_[i]) !=
+            ViewFrustum::kOutside) {
       visible.push_back(i);
     }
   }
@@ -216,6 +272,7 @@ void FurryRenderer::DrawShaded(const BearRenderContext& context,
   if (visible.empty()) {
     return;
   }
+  Upload(visible);
   auto set_common_uniforms = [&](Shader* shader) {
     shader->Enable();
     SetMatrix(shader, "view", context.view);
@@ -256,6 +313,9 @@ void FurryRenderer::DrawShaded(const BearRenderContext& context,
     // Level of detail: the strands are in random order, the first ones are
     // spread over the whole animal
     float distance = glm::distance(context.eye, centers_[i]);
+    if (distance > kFurDistance) {
+      continue;  // only its skin
+    }
     float detail = std::clamp(
         std::pow(kFullDetailDistance / std::max(distance, 0.01f), 2.0f),
         kMinDetail, 1.0f);

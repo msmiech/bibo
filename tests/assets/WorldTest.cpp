@@ -12,12 +12,15 @@
 
 #include "Physics/Physics.hpp"
 #include "Scene/GameRules.hpp"
+#include "Scene/Salmon.hpp"
 #include "TestSupport.hpp"
 #include "World/Chunk.hpp"
 #include "World/Landmarks.hpp"
 #include "World/TrackPath.hpp"
 #include "World/TrackTerrain.hpp"
 #include "World/Vegetation.hpp"
+#include "World/WaterWaves.hpp"
+#include "World/World.hpp"
 #include "World/WorldGenerator.hpp"
 #include "World/WorldStreamer.hpp"
 
@@ -40,6 +43,7 @@ using bibo::world::SurfaceMaterial;
 using bibo::world::TerrainVertex;
 using bibo::world::TrackPath;
 using bibo::world::TrackTerrain;
+using bibo::world::WaterMap;
 using bibo::world::WorldGenerator;
 using bibo::world::WorldStreamer;
 
@@ -806,5 +810,83 @@ TEST_CASE("The world is streamed with the level of detail of the distance",
     streamer->Update(start, start);
     streamer.reset();
     CHECK(physics_world.GetBodyCount() == 0);
+  }
+}
+
+TEST_CASE("The sea has waves, the pools on the track are calm",
+          "[assets][world][water]") {
+  const WorldGenerator& world = SharedWorldGenerator();
+  const vec2 wind = bibo::world::Atmosphere::PolarDay().wind_direction;
+  const vec2 center = world.GetCenter();
+  const float sea = world.GetSeaLevel();
+  bibo::world::OceanWaves waves(wind);
+  auto swell_at = [&](vec2 position) {
+    return WaterMap::SwellAt(world, position, world.Height(position), wind);
+  };
+
+  SECTION("No swell reaches the water on the track") {
+    std::vector<bibo::scene::WaterPool> pools =
+        bibo::scene::FindWaterPools(world);
+    REQUIRE_FALSE(pools.empty());
+    for (const bibo::scene::WaterPool& pool : pools) {
+      CHECK(swell_at(Ground(pool.center)) == 0.0f);
+      for (vec2 spot : pool.spots) {
+        REQUIRE(swell_at(spot) == 0.0f);
+      }
+    }
+    for (const TrackPath::Sample& sample : world.GetPath().GetSamples()) {
+      REQUIRE(swell_at(Ground(sample.position)) == 0.0f);
+    }
+  }
+
+  SECTION(
+      "The open sea has the full swell where the wind comes from, less "
+      "behind the island") {
+    CHECK(swell_at(center - wind * 420.0f) == 1.0f);
+    CHECK(swell_at(center - wind * 900.0f) == 1.0f);
+    float behind = swell_at(center + wind * 360.0f);
+    CHECK(behind < 0.7f);
+    CHECK(behind > 0.3f);
+    // Far out the sea is open again
+    CHECK(swell_at(center + wind * 900.0f) == 1.0f);
+  }
+
+  SECTION(
+      "The sea laps at the beaches and the waves never uncover the ground "
+      "under the sea") {
+    int at_water_line = 0, in_the_sea = 0;
+    for (int i = 0; i < 720; ++i) {
+      float angle = static_cast<float>(i) * 6.2831853f / 720.0f;
+      vec2 direction(std::cos(angle), std::sin(angle));
+      float previous_depth = -1.0f;
+      for (float distance = 200.0f; distance < 420.0f; distance += 0.5f) {
+        vec2 position = center + direction * distance;
+        float depth = sea - world.Height(position);
+        float inland, cliff;
+        world.Coast(position, inland, cliff);
+        if (inland > 2.0f) {
+          continue;  // not the coast yet (e.g. low ground behind a beach)
+        }
+        float swell = swell_at(position);
+        CAPTURE(angle, distance, depth, swell);
+        REQUIRE(swell >= 0.0f);
+        REQUIRE(swell <= 1.0f);
+        if (depth > 0.0f) {
+          // Even when all crests (and so all troughs) come together, water is
+          // left
+          REQUIRE(swell * waves.GetMaxHeight() < depth + 0.12f);
+          ++in_the_sea;
+        }
+        if (previous_depth <= 0.0f && depth > 0.0f && cliff < 0.2f) {
+          // Where a beach goes into the water: small waves, but not none
+          REQUIRE(swell > 0.5f * WaterMap::kLap);
+          REQUIRE(swell < 0.2f);
+          ++at_water_line;
+        }
+        previous_depth = depth;
+      }
+    }
+    CHECK(at_water_line > 50);
+    CHECK(in_the_sea > 10000);
   }
 }

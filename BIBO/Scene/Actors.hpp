@@ -75,6 +75,16 @@ class Actors {
   };
 
   /**
+   * Something that moves the water: ripples spread from there
+   * (world::WaterRipples::Disturb)
+   */
+  struct WaterDisturbance {
+    glm::vec2 position;  // on the water (x, z)
+    float radius = 0.0f;
+    float amount = 0.0f;  // how deep the water is pushed down
+  };
+
+  /**
    * @param world Must stay alive as long as the actors
    * @param camera The raccoons come out of the woods where it does not see
    * them
@@ -85,8 +95,9 @@ class Actors {
   ~Actors();
 
   /**
-   * The bear moves (with the input it was given, Bear::SetInput), the animals
-   * react to it and to the quests, their collision spheres follow them
+   * The bear moves (with the input it was given, Bear::SetInput) and floats on
+   * the waves where it swims, the animals react to it and to the quests, their
+   * collision spheres follow them
    * @param events Gets the splashes of the bear and the chatter of the
    * raccoons
    */
@@ -110,6 +121,11 @@ class Actors {
    * dropped it)
    */
   int TakeEatenPool();
+  /**
+   * @return What moved the water since the last call: the splashes of the
+   * salmon and of the bear, the bear swimming or wading
+   */
+  std::vector<WaterDisturbance> TakeWaterDisturbances();
 
   Bear& GetBear() { return *bear_; }
   const Bear& GetBear() const { return *bear_; }
@@ -224,6 +240,10 @@ class Actors {
   int eaten_pool_ = -1;
   // the raccoons go on cheering for a while after a quest was completed
   float cheer_linger_ = 0.0f;
+  // for TakeWaterDisturbances
+  std::vector<WaterDisturbance> water_disturbances_;
+  // the strokes of the swimming bear (seconds)
+  float paddle_time_ = 0.0f;
 };
 }  // namespace scene
 }  // namespace bibo

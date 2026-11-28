@@ -4,6 +4,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <utility>
 
 #include "../Util/Console.hpp"
 #include "../World/Landmarks.hpp"
@@ -47,6 +48,15 @@ const float kDenSlope = 0.6f;
 // The shore of the gulls: this high above the water at most, with water within
 // this distance
 const float kShoreHeight = 1.6f, kShoreWater = 7.0f;
+// Rings on the water where something splashed: radius and depth of the dent,
+// and how much they grow with every droplet of the splash
+const float kSplashRadius = 0.25f, kSplashRadiusPerDroplet = 0.015f;
+const float kSplashDent = 0.05f, kSplashDentPerDroplet = 0.006f;
+// The wake of the bear: it moves the water when its paws are this deep in it,
+// with its strokes when it swims (dent per second, strokes in radians per
+// second) and the more the faster it is
+const float kWakeDepth = 0.12f, kWakeRadius = 0.6f;
+const float kPaddleDent = 0.22f, kPaddleRate = 9.0f, kWakeDent = 0.5f;
 }  // namespace
 
 Actors::Actors(std::unique_ptr<Bear> bear, const Homes& homes,
@@ -456,8 +466,11 @@ bool Actors::FindFanSpot(vec3 bear, vec3 heading, std::mt19937& random,
 
 void Actors::Update(float time_delta, const Situation& situation,
                     EventQueue& events) {
-  bear_->Update(time_delta);
+  // The bear floats on the waves of the sea (the pools on the track are calm)
   BearCharacter& character = bear_->GetCharacter();
+  vec3 afloat = bear_->GetPosition();
+  character.SetWaterLevel(world_.GetWaterHeight(vec2(afloat.x, afloat.z)));
+  bear_->Update(time_delta);
   vec3 bear = bear_->GetPosition();
   vec3 bear_head = character.GetHeadPosition();
 
@@ -540,6 +553,33 @@ void Actors::Update(float time_delta, const Situation& situation,
   for (; splashes > 0; --splashes) {
     events.Push(AnimalEvent::kSplash);
   }
+
+  // Rings spread where the salmon and the bear splashed, and the bear leaves a
+  // wake where it swims or wades
+  for (const vec3& splash : salmon_->TakeSplashes()) {
+    water_disturbances_.push_back(
+        {vec2(splash.x, splash.y),
+         kSplashRadius + kSplashRadiusPerDroplet * splash.z,
+         kSplashDent + kSplashDentPerDroplet * splash.z});
+  }
+  if (character.GetWaterDepth() > kWakeDepth) {
+    vec3 velocity = character.GetVelocity();
+    float speed = length(vec2(velocity.x, velocity.z));
+    paddle_time_ += time_delta;
+    float strokes =
+        character.IsSwimming()
+            ? kPaddleDent * (1.0f + std::sin(paddle_time_ * kPaddleRate))
+            : 0.0f;
+    float dent =
+        strokes + kWakeDent * std::min(speed / BearCharacter::kSwimSpeed, 1.5f);
+    vec3 at = bear_->GetPosition();
+    water_disturbances_.push_back(
+        {vec2(at.x, at.z), kWakeRadius, dent * time_delta});
+  }
+}
+
+vector<Actors::WaterDisturbance> Actors::TakeWaterDisturbances() {
+  return std::exchange(water_disturbances_, {});
 }
 
 void Actors::UpdateMishka(float time_delta, bool talking) {
@@ -602,6 +642,7 @@ void Actors::Restart() {
   salmon_->Reset();
   carried_pool_ = eaten_pool_ = -1;
   cheer_linger_ = 0.0f;
+  water_disturbances_.clear();
 }
 
 void Actors::OnBearHit(const physics::CharacterController::Hit& hit) {

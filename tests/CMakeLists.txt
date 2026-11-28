@@ -28,6 +28,7 @@ add_executable(bibo_tests
 	unit/StonesQuestTest.cpp
 	unit/TextureGeneratorTest.cpp
 	unit/ViewFrustumTest.cpp
+	unit/WaterTest.cpp
 	unit/WildlifeTest.cpp
 	unit/WorldUnitTest.cpp
 	# Content of the asset files, no graphics card needed

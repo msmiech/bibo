@@ -928,6 +928,42 @@ TEST_CASE("Without a water level the bear never swims",
   CHECK(scene.bear->GetPosition().y < -1.0f);  // at the bottom of the water
 }
 
+TEST_CASE("The swimming bear goes up and down with the waves",
+          "[assets][bear][swimming]") {
+  BearAtWater scene;
+  scene.RunIntoWater();
+  scene.Run(1.0f, Forward());
+  scene.Run(1.5f);  // it floats in the middle of the water
+  REQUIRE(scene.bear->IsSwimming());
+  CHECK(scene.bear->TakeSplashes() == 1);
+
+  // A swell like the one of the sea: half a meter up and down every 5 seconds
+  const float height = 0.5f, period = 5.0f;
+  float lowest = std::numeric_limits<float>::max(),
+        highest = std::numeric_limits<float>::lowest();
+  for (int i = 0; i < 3 * 5 * 60; ++i) {
+    float level = BearAtWater::kWaterLevel +
+                  height * std::sin(static_cast<float>(i) * kFrame *
+                                    glm::two_pi<float>() / period);
+    scene.bear->SetWaterLevel(level);
+    scene.Run(kFrame);
+    lowest = std::min(lowest, scene.bear->GetPosition().y);
+    highest = std::max(highest, scene.bear->GetPosition().y);
+    // The water takes it along: it stays at the surface, it neither goes under
+    // nor is it left in the air
+    CAPTURE(i, level);
+    REQUIRE(scene.bear->IsSwimming());
+    REQUIRE_THAT(scene.bear->GetWaterDepth(),
+                 WithinAbs(BearCharacter::kFloatDepth, 0.12f));
+    const BearRig& rig = scene.bear->GetRig();
+    REQUIRE(rig.GetBonePosition(rig.GetBone("head")).y > level + 0.05f);
+  }
+  CAPTURE(lowest, highest);
+  CHECK(highest - lowest > 1.5f * height);
+  // A wave is not a new splash into the water
+  CHECK(scene.bear->TakeSplashes() == 0);
+}
+
 TEST_CASE("The bear can be placed somewhere else, standing", "[assets][bear]") {
   BearOnGround scene;
   scene.Run(1.0f, Forward());

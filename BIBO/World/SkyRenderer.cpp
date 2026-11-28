@@ -1,5 +1,6 @@
 #include "SkyRenderer.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace bibo::world {
@@ -10,14 +11,14 @@ SkyRenderer::SkyRenderer(bool low_detail)
       sky_shader_(
           std::make_unique<Shader>("Shader/sky.vert", "Shader/sky.frag")),
       size_(low_detail ? 64 : 512),
+      levels_(static_cast<int>(std::log2(static_cast<float>(size_))) + 1),
       aurora_steps_(low_detail ? 10 : 32) {
   // Filtering across the edges of the faces (the blurred mip levels would show
   // the seams)
   glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
   glGenTextures(1, &environment_);
   glBindTexture(GL_TEXTURE_CUBE_MAP, environment_);
-  int levels = static_cast<int>(std::log2(static_cast<float>(size_))) + 1;
-  glTexStorage2D(GL_TEXTURE_CUBE_MAP, levels, GL_RGBA16F, size_, size_);
+  glTexStorage2D(GL_TEXTURE_CUBE_MAP, levels_, GL_RGBA16F, size_, size_);
   glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER,
                   GL_LINEAR_MIPMAP_LINEAR);
   glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -25,11 +26,16 @@ SkyRenderer::SkyRenderer(bool low_detail)
   glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
   glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+  glGenTextures(1, &face_);
+  glBindTexture(GL_TEXTURE_2D, face_);
+  glTexStorage2D(GL_TEXTURE_2D, levels_, GL_RGBA16F, size_, size_);
+  glBindTexture(GL_TEXTURE_2D, 0);
   glGenFramebuffers(1, &framebuffer_);
 }
 
 SkyRenderer::~SkyRenderer() {
   glDeleteFramebuffers(1, &framebuffer_);
+  glDeleteTextures(1, &face_);
   glDeleteTextures(1, &environment_);
 }
 
@@ -39,6 +45,21 @@ void SkyRenderer::RenderFace(int face) {
                          0);
   glUniform1i(environment_shader_->GetUniformLocation("face"), face);
   triangle_.Draw();
+}
+
+void SkyRenderer::UpdateFace(int face) {
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                         face_, 0);
+  glUniform1i(environment_shader_->GetUniformLocation("face"), face);
+  triangle_.Draw();
+  glBindTexture(GL_TEXTURE_2D, face_);
+  glGenerateMipmap(GL_TEXTURE_2D);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  for (int level = 0; level < levels_; ++level) {
+    int size = std::max(size_ >> level, 1);
+    glCopyImageSubData(face_, GL_TEXTURE_2D, level, 0, 0, 0, environment_,
+                       GL_TEXTURE_CUBE_MAP, level, 0, 0, face, size, size, 1);
+  }
 }
 
 void SkyRenderer::Update() {
@@ -61,13 +82,13 @@ void SkyRenderer::Update() {
       RenderFace(face);
     }
     complete_ = true;
+    glBindTexture(GL_TEXTURE_CUBE_MAP, environment_);
+    glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
   } else {
-    RenderFace(next_face_);
+    UpdateFace(next_face_);
     next_face_ = (next_face_ + 1) % 6;
   }
-  glBindTexture(GL_TEXTURE_CUBE_MAP, environment_);
-  glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
-  glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
   glPolygonMode(GL_FRONT_AND_BACK, static_cast<GLenum>(polygon_mode[0]));
 }
 

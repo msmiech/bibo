@@ -170,6 +170,58 @@ TEST_CASE(
   CHECK_THAT(gl.Errors(), Catch::Matchers::IsEmpty());
 }
 
+TEST_CASE("The blurred levels of every face of the sky follow the face",
+          "[gl][world]") {
+  GlContext gl;
+  AssetWorkingDirectory assets;
+  Atmosphere atmosphere = Atmosphere::PolarDay();
+  bibo::render::FrameUniformBuffer frame;
+  bibo::render::FrameUniforms uniforms;
+  uniforms.sun_direction_shadows = glm::vec4(atmosphere.to_sun, 1.0f);
+  uniforms.sun_color_normal_mapping = glm::vec4(atmosphere.sun_color, 1.0f);
+  uniforms.wind = glm::vec4(atmosphere.wind_direction, 1.0f, 0.0f);
+  frame.Upload(uniforms);
+  frame.Bind();
+  SkyRenderer sky(true);
+  sky.Update();  // all faces
+
+  // The average color of a mip level of a face
+  auto average = [&](int face, int level) {
+    GLint size = 0;
+    glBindTexture(GL_TEXTURE_CUBE_MAP, sky.GetEnvironment());
+    glGetTexLevelParameteriv(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, level,
+                             GL_TEXTURE_WIDTH, &size);
+    std::vector<float> pixels(static_cast<std::size_t>(size) * size * 4);
+    glGetTexImage(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, level, GL_RGBA,
+                  GL_FLOAT, pixels.data());
+    return ComputeStatistics(pixels).average;
+  };
+  GLint size = 0;
+  glBindTexture(GL_TEXTURE_CUBE_MAP, sky.GetEnvironment());
+  glGetTexLevelParameteriv(GL_TEXTURE_CUBE_MAP_POSITIVE_X, 0, GL_TEXTURE_WIDTH,
+                           &size);
+  const int last_level = static_cast<int>(std::log2(size));
+  const glm::vec3 before = average(4, 0);
+
+  // The sun moves: one face after the other is rendered again, the others keep
+  // their levels
+  uniforms.sun_direction_shadows =
+      glm::vec4(glm::normalize(glm::vec3(-0.3f, 0.9f, 0.2f)), 1.0f);
+  frame.Upload(uniforms);
+  for (int update = 0; update < 6; ++update) {
+    sky.Update();
+  }
+  REQUIRE(glm::length(average(4, 0) - before) > 0.01f);
+  for (int face = 0; face < 6; ++face) {
+    glm::vec3 face_average = average(face, 0),
+              blurred = average(face, last_level);
+    CAPTURE(face, face_average, blurred);
+    CHECK(glm::length(blurred - face_average) <
+          0.02f * glm::length(face_average) + 1e-3f);
+  }
+  CHECK_THAT(gl.Errors(), Catch::Matchers::IsEmpty());
+}
+
 TEST_CASE("Every vegetation model has levels of detail with fewer triangles",
           "[world][vegetation]") {
   // No graphics needed: the meshes are generated on the CPU
@@ -237,10 +289,11 @@ TEST_CASE(
   CHECK(terrain.GetChunkCount() == 1);
   CHECK(terrain.GetFadingCount() == 1);
   // Both meshes are drawn while it fades, the old one is released afterwards
-  terrain.Draw(nullptr, 2.0f + 0.5f * TerrainRenderer::kFadeTime);
+  terrain.Draw(nullptr, 2.0f + 0.5f * TerrainRenderer::kFadeTime,
+               glm::vec3(0.0f));
   CHECK(terrain.GetDrawnTriangles() == 2);
   CHECK(terrain.GetFadingCount() == 1);
-  terrain.Draw(nullptr, 2.0f + TerrainRenderer::kFadeTime);
+  terrain.Draw(nullptr, 2.0f + TerrainRenderer::kFadeTime, glm::vec3(0.0f));
   CHECK(terrain.GetDrawnTriangles() == 1);
   CHECK(terrain.GetFadingCount() == 0);
 

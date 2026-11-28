@@ -243,7 +243,7 @@ void World::DrawOpaque(const scene::ViewFrustum& frustum, glm::vec3 camera,
   BindTextures();
   GLboolean cull_face = glIsEnabled(GL_CULL_FACE);
   glEnable(GL_CULL_FACE);
-  drawn_chunks_ = terrain_->Draw(culling ? &frustum : nullptr, time_);
+  drawn_chunks_ = terrain_->Draw(culling ? &frustum : nullptr, time_, camera);
   drawn_instances_ = vegetation_->Draw(frustum, camera);
   cull_face ? glEnable(GL_CULL_FACE) : glDisable(GL_CULL_FACE);
 }

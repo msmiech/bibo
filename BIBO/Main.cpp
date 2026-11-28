@@ -1308,6 +1308,9 @@ void TextRendering() {
     // The streamed world: chunks drawn and loaded (per level of detail), drawn
     // plants and stones, jobs of the worker threads
     world::World::Statistics world = game_scene->GetWorld().GetStatistics();
+    // The animals with fur: drawn and moved (only the ones that are seen)
+    const SceneRenderer::AnimalStatistics& animals =
+        scene_renderer.GetAnimalStatistics();
     string lods;
     for (int count : world.streaming.chunks_at_lod) {
       lods += (lods.empty() ? "" : "/") + to_string(count);
@@ -1315,7 +1318,10 @@ void TextRendering() {
     RenderText(text_shader.get(),
                "Chunks: " + to_string(world.drawn_chunks) + " drawn (LOD " +
                    lods + ")  Plants: " + to_string(world.drawn_instances) +
-                   "  Jobs: " + to_string(world.streaming.pending_jobs),
+                   "  Jobs: " + to_string(world.streaming.pending_jobs) +
+                   "  Animals: " + to_string(animals.drawn) + "/" +
+                   to_string(animals.animals) + " drawn, " +
+                   to_string(animals.moved) + " moved",
                window_width / 10.f,
                window_height - 1.45f * window_height / 10.f, 0.4f,
                vec3(0.9, 0.5f, 0.5f));

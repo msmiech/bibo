@@ -4,8 +4,10 @@
 #include <cmath>
 
 #include "../World/World.hpp"
+#include "BadgerModel.hpp"
 #include "BeaverModel.hpp"
 #include "RaccoonModel.hpp"
+#include "SquirrelModel.hpp"
 
 namespace bibo::scene {
 
@@ -21,8 +23,19 @@ using std::vector;
 namespace {
 const std::size_t kBeaverFurCount = 16000;
 const std::size_t kChonkFurCount = 16000, kFanFurCount = 9000;
-// Hidden raccoons are drawn far under the island (out of every view)
-const vec3 kHiddenPlace(0.0f, -1000.0f, 0.0f);
+const std::size_t kSquirrelFurCount = 7000, kBadgerFurCount = 12000;
+
+// Where a wild animal is in this frame (hidden while it is away)
+template <typename Animal>
+void PlaceAnimals(const std::vector<Animal>& animals, FurryRenderer& renderer) {
+  for (std::size_t i = 0; i < animals.size(); ++i) {
+    if (animals[i].IsVisible()) {
+      renderer.SetPose(i, animals[i].GetPose());
+    } else {
+      renderer.SetHidden(i);
+    }
+  }
+}
 
 // The skinned vertices of a bear to its renderer (when they changed)
 template <typename Skinned>
@@ -74,6 +87,22 @@ SceneRenderer::SceneRenderer(Shader* main_shader, Camera& camera,
   strands.fur_seed = 177;
   fans_renderer_ = make_unique<FurryRenderer>(
       RaccoonModel::Build(), RaccoonFans::kCount, strands, bounds);
+
+  // The wild animals: a few of every kind, drawn where the bear is
+  strands = {.fur_count = kSquirrelFurCount, .fur_seed = 211};
+  bounds = {.center = vec3(0.0f, 0.25f, -0.05f), .radius = 0.5f};
+  squirrel_renderer_ = make_unique<FurryRenderer>(
+      SquirrelModel::Build(), Wildlife::kSquirrelCount, strands, bounds);
+  strands = {.fur_count = kBadgerFurCount, .fur_seed = 223};
+  bounds = {.center = vec3(0.0f, 0.2f, 0.0f), .radius = 0.55f};
+  badger_renderer_ = make_unique<FurryRenderer>(
+      BadgerModel::Build(), Wildlife::kBadgerCount, strands, bounds);
+  furry_renderers_ = {hedgehog_renderer_.get(), beaver_renderer_.get(),
+                      chonk_renderer_.get(),    fans_renderer_.get(),
+                      squirrel_renderer_.get(), badger_renderer_.get()};
+  for (const FurryRenderer* renderer : furry_renderers_) {
+    animal_statistics_.animals += static_cast<int>(renderer->GetCount());
+  }
   main_shader_->Enable();  // the renderers compiled their own shaders
 }
 
@@ -138,27 +167,25 @@ void SceneRenderer::Place(const QuestDirector& quests) {
                     spot.partner->GetMarkerScale());
   }
 
-  // The vertices of the raccoons are moved on the CPU: Chonk only while the
-  // camera is close enough to see it move, a hidden fan once when it goes back
-  // into the woods
+  // Chonk only moves while the camera is close enough to see it move, a fan
+  // in the woods is hidden
   const Raccoon& chonk = actors_.GetChonk();
   if (!chonk_posed_ || distance(camera_.GetPosition(), chonk.GetPosition()) <
                            Actors::kAnimateDistance) {
     chonk_renderer_->SetPose(0, chonk.GetPose());
     chonk_posed_ = true;
   }
-  const vector<Raccoon>& raccoons = actors_.GetFans().GetRaccoons();
-  fans_hidden_.resize(raccoons.size(), false);
-  for (std::size_t i = 0; i < raccoons.size(); ++i) {
-    if (raccoons[i].IsVisible()) {
-      fans_renderer_->SetPose(i, raccoons[i].GetPose());
-    } else if (!fans_hidden_[i]) {
-      fans_renderer_->SetPose(
-          i, vector<mat4>(RaccoonModel::kPartCount,
-                          glm::translate(mat4(1.0f), kHiddenPlace) *
-                              glm::scale(mat4(1.0f), vec3(Raccoon::kScale))));
+  PlaceAnimals(actors_.GetFans().GetRaccoons(), *fans_renderer_);
+
+  // The wild animals around the bear: the squirrels and the badgers like the
+  // other animals with fur, the gulls as parts like the salmon
+  const Wildlife& wildlife = actors_.GetWildlife();
+  PlaceAnimals(wildlife.GetSquirrels(), *squirrel_renderer_);
+  PlaceAnimals(wildlife.GetBadgers(), *badger_renderer_);
+  for (const Seagull& seagull : wildlife.GetSeagulls()) {
+    for (const Seagull::Part& part : seagull.GetParts()) {
+      creatures_->Add(part.model, part.position, part.rotation, part.scale);
     }
-    fans_hidden_[i] = !raccoons[i].IsVisible();
   }
 }
 
@@ -205,12 +232,11 @@ void SceneRenderer::DrawShadowCasters(const render::ShadowCascade& cascade) {
   depth_shader_->Enable();
   glUniformMatrix4fv(depth_shader_->GetUniformLocation("lightSpaceMatrix"), 1,
                      GL_FALSE, value_ptr(cascade.light_space));
-  hedgehog_renderer_->DrawSurfaces(depth_shader_.get());
-  beaver_renderer_->DrawSurfaces(depth_shader_.get());
-  chonk_renderer_->DrawSurfaces(depth_shader_.get());
-  if (std::ranges::any_of(actors_.GetFans().GetRaccoons(),
-                          &Raccoon::IsVisible)) {
-    fans_renderer_->DrawSurfaces(depth_shader_.get());
+  // Only the animals whose shadow can be seen in this map
+  ViewFrustum frustum = camera_.GetViewFrustum();
+  for (FurryRenderer* renderer : furry_renderers_) {
+    renderer->DrawShadow(depth_shader_.get(), cascade, frustum,
+                         camera_.GetPosition());
   }
   const RestingBear& mishka = actors_.GetMishka();
   if (cascade.Contains(mishka.GetBoundsCenter(), mishka.GetBoundsRadius())) {
@@ -261,8 +287,8 @@ void SceneRenderer::DrawMain(const render::RenderSettings& settings) {
     world_.DrawSky();
   }
 
-  // 3. The bears, the hedgehogs and the beaver: their fur and spines are
-  // blended with what is behind them
+  // 3. The bears and the animals with fur: their fur and spines are blended
+  // with what is behind them
   BearRenderContext context;
   context.view = view;
   context.projection = projection;
@@ -273,10 +299,13 @@ void SceneRenderer::DrawMain(const render::RenderSettings& settings) {
         context, actors_.GetBear().GetCharacter().GetBoundsCenter());
     ++drawn_geometry_count_;
   }
-  hedgehog_renderer_->DrawShaded(context, frustum);
-  beaver_renderer_->DrawShaded(context, frustum);
-  chonk_renderer_->DrawShaded(context, frustum);
-  fans_renderer_->DrawShaded(context, frustum);
+  animal_statistics_.drawn = animal_statistics_.moved = 0;
+  for (FurryRenderer* renderer : furry_renderers_) {
+    renderer->DrawShaded(context, frustum);
+    animal_statistics_.drawn += renderer->GetDrawnCount();
+    // also for the shadow maps of this frame
+    animal_statistics_.moved += renderer->TakeMovedCount();
+  }
   const RestingBear& mishka = actors_.GetMishka();
   if (!view_frustum_culling_enabled_ ||
       frustum.SphereInFrustum(mishka.GetBoundsCenter(),

@@ -36,6 +36,38 @@ std::size_t FurryModelBuilder::Ellipsoid(glm::vec3 center, glm::vec3 radii,
   });
 }
 
+glm::vec3 FurryModelBuilder::CombAlong(glm::vec3 normal, glm::vec3 wanted) {
+  glm::vec3 tangent = wanted - normal * glm::dot(wanted, normal);
+  return glm::length(tangent) > 1e-4f
+             ? glm::normalize(tangent)
+             : glm::normalize(glm::cross(normal, glm::vec3(1.0f, 0.0f, 0.0f)) +
+                              glm::vec3(0.0f, -1e-3f, 0.0f));
+}
+
+void FurryModelBuilder::Eye(glm::vec3 center, glm::vec3 gaze, float radius,
+                            int part) {
+  glm::vec3 x = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), gaze));
+  glm::vec3 y = glm::cross(gaze, x);
+  Sphere(14, 10, [&](glm::vec3 d) {
+    glm::vec4 color(
+        glm::vec3(glm::dot(d, x), glm::dot(d, y), glm::dot(d, gaze)) * 0.5f +
+            0.5f,
+        0.0f);
+    return Add(center + d * radius, d, color, SkinnedModel::kEye, part);
+  });
+}
+
+void FurryModelBuilder::FurryEllipsoid(glm::vec3 center, glm::vec3 radii,
+                                       glm::vec3 color, float fur_length,
+                                       glm::vec3 comb, int part) {
+  std::size_t first = Sphere(14, 10, [&](glm::vec3 d) {
+    glm::vec3 normal = glm::normalize(d / radii);
+    return Add(center + d * radii, normal, glm::vec4(color, fur_length),
+               SkinnedModel::kFur, part, false, CombAlong(normal, comb));
+  });
+  GrowFur(first, TriangleCount());
+}
+
 void FurryModelBuilder::Triangle(unsigned int a, unsigned int b,
                                  unsigned int c) {
   const std::vector<glm::vec3>& p = model_.positions;

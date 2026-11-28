@@ -25,10 +25,23 @@ namespace scene {
 /**
  * Draws the island for render::Renderer: the world, the objects of the track,
  * the bear and the animals (their renderers belong to it) and the exclamation
- * marks above the partners of the quests.
+ * marks above the partners of the quests. The animals are only moved, uploaded
+ * and drawn where they are seen (FurryRenderer).
  */
 class SceneRenderer : public render::RenderableScene {
  public:
+  /**
+   * What the animals with fur (the hedgehogs, the beaver, the raccoons, the
+   * squirrels, the badgers) cost in a frame
+   */
+  struct AnimalStatistics {
+    int animals = 0;  // that exist
+    int drawn = 0;    // by the last DrawMain
+    // whose vertices were moved and uploaded for the last frame (they were
+    // seen or cast a shadow, and they moved)
+    int moved = 0;
+  };
+
   /**
    * @param geometries The objects of the track, drawn with the main shader
    * @param arrows The signs of the track (they glow)
@@ -79,6 +92,9 @@ class SceneRenderer : public render::RenderableScene {
   int GetGeometryCount() const {
     return static_cast<int>(geometries_.size()) + 1;
   }
+  const AnimalStatistics& GetAnimalStatistics() const {
+    return animal_statistics_;
+  }
 
  private:
   void PlaceSalmon(glm::vec3 center, const glm::quat& rotation, int bites,
@@ -117,7 +133,7 @@ class SceneRenderer : public render::RenderableScene {
   std::unique_ptr<Shader> light_shader_;
   std::unique_ptr<BearRenderer> bear_renderer_;
   unsigned int bear_uploaded_ = 0;
-  // The salmon, the droplets and the exclamation marks
+  // The salmon, the droplets, the seagulls and the exclamation marks
   std::unique_ptr<CreatureRenderer> creatures_;
   std::unique_ptr<HedgehogRenderer> hedgehog_renderer_;
   std::unique_ptr<FurryRenderer> beaver_renderer_;
@@ -126,8 +142,11 @@ class SceneRenderer : public render::RenderableScene {
   std::unique_ptr<FurryRenderer> chonk_renderer_;
   bool chonk_posed_ = false;
   std::unique_ptr<FurryRenderer> fans_renderer_;
-  // the fan is drawn under the island (its pose need not change)
-  std::vector<bool> fans_hidden_;
+  std::unique_ptr<FurryRenderer> squirrel_renderer_;
+  std::unique_ptr<FurryRenderer> badger_renderer_;
+  // All of the renderers above that draw animals with fur
+  std::vector<FurryRenderer*> furry_renderers_;
+  AnimalStatistics animal_statistics_;
 
   bool view_frustum_culling_enabled_ = true;
   bool normal_mapping_enabled_ = true;

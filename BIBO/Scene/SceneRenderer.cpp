@@ -282,7 +282,7 @@ void SceneRenderer::DrawMain(const render::RenderSettings& settings) {
   }
 
   // 4. Transparent: the water, the falling snow
-  world_.DrawTransparent(settings.transparency);
+  world_.DrawTransparent(settings.transparency, eye);
   glActiveTexture(GL_TEXTURE0);
 }
 

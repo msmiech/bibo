@@ -127,6 +127,8 @@ class BearCharacter {
   /**
    * Height of the water surface (the sea and the pools of the island), the bear
    * swims where it is deep enough. Without water (the default) it never swims.
+   * The level may change from update to update (the waves of the sea): the
+   * swimming bear goes up and down with it.
    */
   void SetWaterLevel(float level) { water_level_ = level; }
   float GetWaterLevel() const { return water_level_; }
@@ -290,6 +292,9 @@ class BearCharacter {
   bool standing_on_ground_ = false;
   // Swimming
   float water_level_ = std::numeric_limits<float>::lowest();
+  // The level at the last update and how fast it changes (m/s, waves)
+  float last_water_level_ = std::numeric_limits<float>::lowest();
+  float water_speed_ = 0.0f;
   bool swimming_ = false;
   int splashes_ = 0;
   bool knock_down_pending_ = false;

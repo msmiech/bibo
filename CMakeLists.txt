@@ -329,8 +329,14 @@ add_library(bibo_core STATIC
 	BIBO/World/VegetationMeshes.hpp
 	BIBO/World/VegetationRenderer.cpp
 	BIBO/World/VegetationRenderer.hpp
+	BIBO/World/WaterMesh.cpp
+	BIBO/World/WaterMesh.hpp
 	BIBO/World/WaterRenderer.cpp
 	BIBO/World/WaterRenderer.hpp
+	BIBO/World/WaterRipples.cpp
+	BIBO/World/WaterRipples.hpp
+	BIBO/World/WaterWaves.cpp
+	BIBO/World/WaterWaves.hpp
 	BIBO/World/WorkerPool.cpp
 	BIBO/World/WorkerPool.hpp
 	BIBO/World/World.cpp

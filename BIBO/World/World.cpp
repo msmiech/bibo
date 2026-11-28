@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <utility>
 
 #include "../Render/RenderUtil.hpp"
 #include "../Util/Console.hpp"
@@ -21,6 +22,9 @@ namespace {
 const char* const kTerrainNode = "Boden";
 const char* const kWaterNode = "Water";
 const float kDefaultSeaLevel = -0.48f;
+// The ripples around the bear: cells per side of their window, size of a cell
+const int kRippleCells = 256, kRippleCellsLowDetail = 128;
+const float kRippleCellSize = 0.25f;
 
 WorldStreamer::Settings StreamerSettings(int level) {
   WorldStreamer::Settings settings;
@@ -54,6 +58,7 @@ World::World(const aiScene& track, glm::vec2 start, glm::vec2 start_direction,
              const std::vector<KeepClear>& keep_clear,
              physics::PhysicsWorld* physics_world)
     : atmosphere_(Atmosphere::PolarDay()),
+      waves_(atmosphere_.wind_direction),
       low_detail_(render::IsSoftwareRenderer()) {
   std::vector<glm::vec3> vertices;
   std::vector<unsigned int> indices;
@@ -88,9 +93,12 @@ World::World(const aiScene& track, glm::vec2 start, glm::vec2 start_direction,
   terrain_ = std::make_unique<TerrainRenderer>();
   vegetation_ =
       std::make_unique<VegetationRenderer>(VegetationDetail(detail_level_));
-  water_ = std::make_unique<WaterRenderer>();
+  water_ = std::make_unique<WaterRenderer>(waves_, low_detail_);
   snow_ = std::make_unique<SnowRenderer>(low_detail_ ? 2500 : 16000);
   CreateWorldMap();
+  ripples_ = std::make_unique<WaterRipples>(
+      low_detail_ ? kRippleCellsLowDetail : kRippleCells, kRippleCellSize,
+      [this](glm::vec2 position) { return water_map_.Depth(position); });
 }
 
 World::~World() {
@@ -101,7 +109,8 @@ World::~World() {
 
 void World::CreateWorldMap() {
   // Top view of the island: the height of the ground, the top of the cave roofs
-  // (no snow below) and the coast (foam)
+  // (no snow below), the coast (foam) and how much of the swell of the sea
+  // reaches the place (the game uses the same heights and swell: WaterMap)
   const int size = low_detail_ ? 256 : 512;
   Box bounds = generator_->GetBounds();
   world_map_origin_ = glm::vec2(bounds.minimum.x, bounds.minimum.z);
@@ -118,11 +127,21 @@ void World::CreateWorldMap() {
       float inland, cliff;
       generator_->Coast(position, inland, cliff);
       float coastal = 1.0f - glm::smoothstep(8.0f, 40.0f, std::abs(inland));
+      float height = generator_->Height(position);
       texels[static_cast<std::size_t>(row) * size + column] =
-          glm::vec4(generator_->Height(position),
-                    generator_->CaveRoofTop(position), coastal, 0.0f);
+          glm::vec4(height, generator_->CaveRoofTop(position), coastal,
+                    WaterMap::SwellAt(*generator_, position, height,
+                                      atmosphere_.wind_direction));
     }
   });
+  std::vector<float> ground(texels.size()), swell(texels.size());
+  for (std::size_t i = 0; i < texels.size(); ++i) {
+    ground[i] = texels[i].r;
+    swell[i] = texels[i].a;
+  }
+  water_map_ =
+      WaterMap(world_map_origin_, world_map_size_, size,
+               generator_->GetSeaLevel(), std::move(ground), std::move(swell));
   glGenTextures(1, &world_map_);
   glBindTexture(GL_TEXTURE_2D, world_map_);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, size, size, 0, GL_RGBA, GL_FLOAT,
@@ -138,6 +157,7 @@ void World::Update(float time_delta, glm::vec3 camera, glm::vec3 bear,
                    const std::vector<FoliageInteraction::Body>& bodies) {
   time_ += time_delta;
   foliage_.Update(time_delta, bodies, camera);
+  ripples_->Update(time_delta, glm::vec2(bear.x, bear.z));
   streamer_->Update(camera, bear);
   for (const WorldStreamer::MeshUpdate& update : streamer_->TakeMeshUpdates()) {
     terrain_->Apply(update, time_);
@@ -168,6 +188,14 @@ void World::FinishLoading(glm::vec3 camera, glm::vec3 bear,
 void World::EnsureCollision(glm::vec3 bear, glm::vec3 camera) {
   streamer_->EnsureCollision(bear, 12.0f);
   Update(0.0f, camera, bear);
+}
+
+float World::GetWaterHeight(glm::vec2 position) const {
+  return generator_->GetSeaLevel() + waves_.Height(position, time_, water_map_);
+}
+
+void World::DisturbWater(glm::vec2 position, float radius, float amount) {
+  ripples_->Disturb(position, radius, amount);
 }
 
 void World::FillFrameUniforms(render::FrameUniforms& uniforms) const {
@@ -222,9 +250,10 @@ void World::DrawOpaque(const scene::ViewFrustum& frustum, glm::vec3 camera,
 
 void World::DrawSky() { sky_->Draw(); }
 
-void World::DrawTransparent(bool transparency) {
+void World::DrawTransparent(bool transparency, glm::vec3 camera) {
   BindTextures();
-  water_->Draw(transparency);
+  water_->SetRipples(*ripples_);
+  water_->Draw(transparency, camera);
   snow_->Draw();
 }
 
@@ -243,6 +272,7 @@ World::Statistics World::GetStatistics() const {
   statistics.meshes = terrain_->GetChunkCount();
   statistics.drawn_chunks = drawn_chunks_;
   statistics.drawn_triangles = terrain_->GetDrawnTriangles();
+  statistics.water_triangles = water_->GetDrawnTriangles();
   statistics.drawn_instances = drawn_instances_;
   statistics.instances = vegetation_->GetInstanceCount();
   return statistics;

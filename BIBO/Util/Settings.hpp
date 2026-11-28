@@ -31,6 +31,7 @@ struct Settings {
   bool shadows = true;
   bool normal_mapping = true;
   bool transparency = true;
+  bool ground_fog = true;          // the mist low over the ground
   bool bilinear_filtering = true;  // false = nearest neighbor
   int mipmapping = 2;              // 0 = off, 1 = nearest neighbor, 2 = linear
   bool wireframe = false;

@@ -86,6 +86,40 @@ float sunShadow(vec3 position, vec3 normal)
 	return lit;
 }
 
+/**
+* Like sunShadow, but for a point in the air (fog): a single sample, no offset along a normal
+* @return 1 in the sun, 0 in the shadow
+*/
+float sunShadowCoarse(vec3 position)
+{
+	if (frame.sunDirectionShadows.w < 0.5)
+	{
+		return 1.0;
+	}
+	float depth = -(frame.view * vec4(position, 1.0)).z;
+	int cascadeCount = int(frame.shadowSettings.x);
+	int cascade = cascadeCount;
+	for (int i = 0; i < cascadeCount; ++i)
+	{
+		if (depth < frame.cascadeSplits[i])
+		{
+			cascade = i;
+			break;
+		}
+	}
+	if (cascade >= cascadeCount)
+	{
+		return 1.0;
+	}
+	vec4 lightSpace = frame.lightSpace[cascade] * vec4(position, 1.0);
+	vec3 projected = lightSpace.xyz / lightSpace.w * 0.5 + 0.5;
+	if (any(lessThan(projected, vec3(0.0))) || any(greaterThan(projected, vec3(1.0))))
+	{
+		return 1.0;
+	}
+	return texture(shadowMaps, vec4(projected.xy, float(cascade), projected.z - 0.001));
+}
+
 vec3 fresnelSchlick(float cosine, vec3 F0)
 {
 	return F0 + (1.0 - F0) * pow(1.0 - cosine, 5.0);

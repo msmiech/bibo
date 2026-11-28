@@ -1137,6 +1137,7 @@ render::RenderSettings CurrentRenderSettings() {
   result.shadows = settings.shadows;
   result.normal_mapping = settings.normal_mapping;
   result.transparency = settings.transparency;
+  result.ground_fog = settings.ground_fog;
   result.wireframe = settings.wireframe;
   return result;
 }

@@ -56,6 +56,7 @@ Renderer::Renderer(int width, int height)
     : width_(std::max(width, 1)),
       height_(std::max(height, 1)),
       shadow_size_(IsSoftwareRenderer() ? 1024 : 2048),
+      ground_fog_steps_(IsSoftwareRenderer() ? 6 : 16),
       bright_pass_shader_(std::make_unique<Shader>("Shader/fullscreen.vert",
                                                    "Shader/bright_pass.frag")),
       blur_shader_(std::make_unique<Shader>(
@@ -65,7 +66,13 @@ Renderer::Renderer(int width, int height)
       exposure_shader_(std::make_unique<Shader>("Shader/fullscreen.vert",
                                                 "Shader/exposure.frag")),
       composite_shader_(std::make_unique<Shader>(
-          "Shader/fullscreen.vert", "Shader/post_processing_shader.frag")) {
+          "Shader/fullscreen.vert", "Shader/post_processing_shader.frag")),
+      ground_fog_shader_(std::make_unique<Shader>("Shader/fullscreen.vert",
+                                                  "Shader/ground_fog.frag")),
+      ground_fog_blur_shader_(std::make_unique<Shader>(
+          "Shader/fullscreen.vert", "Shader/ground_fog_blur.frag")),
+      ground_fog_composite_shader_(std::make_unique<Shader>(
+          "Shader/fullscreen.vert", "Shader/ground_fog_composite.frag")) {
   // Shadow maps: one layer per cascade, compared with the depth by the hardware
   // (sampler2DArrayShadow)
   glGenTextures(1, &shadow_maps_);
@@ -113,15 +120,21 @@ Renderer::~Renderer() {
 void Renderer::CreateTargets() {
   // HDR image of the scene
   hdr_color_ = CreateTexture(GL_RGBA16F, width_, height_, 1, GL_LINEAR);
-  glGenRenderbuffers(1, &hdr_depth_);
-  glBindRenderbuffer(GL_RENDERBUFFER, hdr_depth_);
-  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width_, height_);
-  glBindRenderbuffer(GL_RENDERBUFFER, 0);
+  hdr_depth_ =
+      CreateTexture(GL_DEPTH_COMPONENT24, width_, height_, 1, GL_NEAREST);
   hdr_framebuffer_ = CreateFramebuffer(hdr_color_);
-  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
-                            GL_RENDERBUFFER, hdr_depth_);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
+                         hdr_depth_, 0);
   if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
     std::cerr << "ERROR: Framebuffer not complete!" << std::endl;
+  }
+  hdr_color_framebuffer_ = CreateFramebuffer(hdr_color_);
+  // Ground fog at half the resolution: scattered light and transmittance
+  for (int i = 0; i < 2; ++i) {
+    ground_fog_textures_[i] =
+        CreateTexture(GL_RGBA16F, std::max(width_ / 2, 1),
+                      std::max(height_ / 2, 1), 1, GL_NEAREST);
+    ground_fog_framebuffers_[i] = CreateFramebuffer(ground_fog_textures_[i]);
   }
   // Bloom at half the resolution
   int bloom_width = std::max(width_ / 2, 1),
@@ -144,8 +157,11 @@ void Renderer::CreateTargets() {
 
 void Renderer::ReleaseTargets() {
   glDeleteTextures(1, &hdr_color_);
-  glDeleteRenderbuffers(1, &hdr_depth_);
+  glDeleteTextures(1, &hdr_depth_);
   glDeleteFramebuffers(1, &hdr_framebuffer_);
+  glDeleteFramebuffers(1, &hdr_color_framebuffer_);
+  glDeleteTextures(2, ground_fog_textures_);
+  glDeleteFramebuffers(2, ground_fog_framebuffers_);
   glDeleteTextures(2, bloom_textures_);
   glDeleteFramebuffers(2, bloom_framebuffers_);
   glDeleteTextures(1, &luminance_texture_);
@@ -237,7 +253,12 @@ void Renderer::Render(RenderableScene& scene, const RenderSettings& settings,
   scene.DrawMain(settings);
   glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 
-  // 4. Bloom, exposure, tone mapping into the output
+  // 4. The ground fog through the depth of the scene
+  if (settings.ground_fog && !settings.wireframe && scene.BindGroundFog()) {
+    RenderGroundFog();
+  }
+
+  // 5. Bloom, exposure, tone mapping into the output
   glDisable(GL_DEPTH_TEST);
   glDisable(GL_BLEND);
   glDisable(GL_CULL_FACE);
@@ -263,6 +284,50 @@ void Renderer::Render(RenderableScene& scene, const RenderSettings& settings,
   glActiveTexture(GL_TEXTURE0);
   glEnable(GL_DEPTH_TEST);
   glPolygonMode(GL_FRONT_AND_BACK, static_cast<GLenum>(polygon_mode[0]));
+}
+
+void Renderer::RenderGroundFog() {
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_CULL_FACE);
+  glDisable(GL_BLEND);
+  glActiveTexture(GL_TEXTURE0 + texture_unit::kSceneDepth);
+  glBindTexture(GL_TEXTURE_2D, hdr_depth_);
+  // Marched at half the resolution, then blurred (across, then down)
+  glBindFramebuffer(GL_FRAMEBUFFER, ground_fog_framebuffers_[0]);
+  glViewport(0, 0, std::max(width_ / 2, 1), std::max(height_ / 2, 1));
+  ground_fog_shader_->Enable();
+  glUniform1i(ground_fog_shader_->GetUniformLocation("steps"),
+              ground_fog_steps_);
+  triangle_.Draw();
+  ground_fog_blur_shader_->Enable();
+  GLint direction = ground_fog_blur_shader_->GetUniformLocation("direction");
+  for (int pass = 0; pass < 2; ++pass) {
+    glBindFramebuffer(GL_FRAMEBUFFER, ground_fog_framebuffers_[1 - pass]);
+    BindTexture(0, ground_fog_textures_[pass]);
+    glUniform2i(direction, pass == 0 ? 1 : 0, pass == 0 ? 0 : 1);
+    triangle_.Draw();
+  }
+  // Blended over the color of the scene: color * transmittance + scattered
+  // light
+  glBindFramebuffer(GL_FRAMEBUFFER, hdr_color_framebuffer_);
+  glViewport(0, 0, width_, height_);
+  GLint blend[4];
+  glGetIntegerv(GL_BLEND_SRC_RGB, &blend[0]);
+  glGetIntegerv(GL_BLEND_DST_RGB, &blend[1]);
+  glGetIntegerv(GL_BLEND_SRC_ALPHA, &blend[2]);
+  glGetIntegerv(GL_BLEND_DST_ALPHA, &blend[3]);
+  glEnable(GL_BLEND);
+  glBlendFuncSeparate(GL_ONE, GL_SRC_ALPHA, GL_ZERO, GL_ONE);
+  ground_fog_composite_shader_->Enable();
+  BindTexture(0, ground_fog_textures_[0]);
+  triangle_.Draw();
+  glDisable(GL_BLEND);
+  glBlendFuncSeparate(
+      static_cast<GLenum>(blend[0]), static_cast<GLenum>(blend[1]),
+      static_cast<GLenum>(blend[2]), static_cast<GLenum>(blend[3]));
+  BindTexture(0, 0);
+  BindTexture(texture_unit::kSceneDepth, 0);
+  glActiveTexture(GL_TEXTURE0);
 }
 
 void Renderer::PostProcess(const RenderSettings& settings, float time_delta) {

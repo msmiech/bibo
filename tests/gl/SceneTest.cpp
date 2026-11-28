@@ -113,6 +113,26 @@ TEST_CASE("The bear waits at the start of the race without losing",
     CAPTURE(average);
     CHECK(average > 40.0);
     CHECK(average < 230.0);
+
+    // The floor of the track at the start lies in the ground fog: without it
+    // the image is different
+    bibo::render::RenderSettings without_fog;
+    without_fog.ground_fog = false;
+    framebuffer.Clear();
+    renderer.Render(scene.GetRenderer(), without_fog, 1.0f / 60.0f);
+    std::vector<unsigned char> clear = framebuffer.Pixels();
+    REQUIRE(clear.size() == pixels.size());
+    std::size_t fogged = 0;
+    for (std::size_t i = 0; i < pixels.size(); i += 4) {
+      if (std::abs(pixels[i] - clear[i]) +
+              std::abs(pixels[i + 2] - clear[i + 2]) >
+          6) {
+        ++fogged;
+      }
+    }
+    CAPTURE(fogged);
+    CHECK(fogged > pixels.size() / 4 / 20);
+    CHECK_THAT(gl.Errors(), Catch::Matchers::IsEmpty());
   }
 
   // The world is only drawn where the camera looks
@@ -139,6 +159,7 @@ TEST_CASE("The bear waits at the start of the race without losing",
     settings.shadows = false;
     settings.normal_mapping = false;
     settings.transparency = false;
+    settings.ground_fog = false;
     scene.GetRenderer().SetViewFrustumCullingEnabled(false);
     CHECK_FALSE(scene.GetRenderer().IsViewFrustumCullingEnabled());
     bibo::render::Renderer renderer(800, 600);

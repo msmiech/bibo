@@ -82,6 +82,7 @@ bool Settings::Load(const string& path) {
   Read(values, "shadows", shadows);
   Read(values, "normal_mapping", normal_mapping);
   Read(values, "transparency", transparency);
+  Read(values, "ground_fog", ground_fog);
   Read(values, "bilinear_filtering", bilinear_filtering);
   Read(values, "mipmapping", mipmapping, 0, 2);
   Read(values, "wireframe", wireframe);
@@ -123,6 +124,7 @@ bool Settings::Save(const string& path) const {
       << "shadows = " << ToString(shadows) << endl
       << "normal_mapping = " << ToString(normal_mapping) << endl
       << "transparency = " << ToString(transparency) << endl
+      << "ground_fog = " << ToString(ground_fog) << endl
       << "bilinear_filtering = " << ToString(bilinear_filtering) << endl
       << "mipmapping = " << mipmapping << endl
       << "wireframe = " << ToString(wireframe) << endl

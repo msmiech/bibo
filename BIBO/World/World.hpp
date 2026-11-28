@@ -12,6 +12,7 @@
 #include "../Scene/ViewFrustum.hpp"
 #include "Chunk.hpp"
 #include "FoliageInteraction.hpp"
+#include "GroundFog.hpp"
 #include "WaterRipples.hpp"
 #include "WaterWaves.hpp"
 #include "WorldGenerator.hpp"
@@ -28,6 +29,7 @@ class TerrainRenderer;
 class VegetationRenderer;
 class WaterRenderer;
 class SnowRenderer;
+class GroundFogRenderer;
 
 /**
  * Sun, sky and weather of the island: a bright polar day with a low sun, polar
@@ -94,8 +96,8 @@ class World {
   /**
    * Streams the world for the camera and the bear (physics), lets the time pass
    * (wind, waves, the ripples around the bear, polar lights, snow)
-   * @param bodies The bear and the animals that push the plants aside (in the
-   * same order every frame)
+   * @param bodies The bear and the animals that push the plants aside and stir
+   * up the ground fog (in the same order every frame)
    */
   void Update(float time_delta, glm::vec3 camera, glm::vec3 bear,
               const std::vector<FoliageInteraction::Body>& bodies = {});
@@ -126,10 +128,15 @@ class World {
    */
   void FillFrameUniforms(render::FrameUniforms& uniforms) const;
   /**
-   * Renders what the frame needs before the scene (the sky cube map), after the
-   * frame uniforms were uploaded
+   * Renders what the frame needs before the scene (the sky cube map, a step of
+   * the stirred up ground fog), after the frame uniforms were uploaded
    */
   void PrepareFrame();
+  /**
+   * Binds what the ground fog pass of the renderer reads (the height of the
+   * top of the fog, the field of the stirred up fog, the sky)
+   */
+  void BindGroundFog() const;
   /**
    * Binds the textures of the world that the shaders of the scene use
    * (materials, sky, world map)
@@ -157,6 +164,10 @@ class World {
   const WorldGenerator& GetGenerator() const { return *generator_; }
   const Atmosphere& GetAtmosphere() const { return atmosphere_; }
   const FoliageInteraction& GetFoliageInteraction() const { return foliage_; }
+  const GroundFog& GetGroundFog() const { return ground_fog_; }
+  const GroundFogRenderer& GetGroundFogRenderer() const {
+    return *ground_fog_renderer_;
+  }
   const OceanWaves& GetWaves() const { return waves_; }
   const WaterMap& GetWaterMap() const { return water_map_; }
   const WaterRipples& GetRipples() const { return *ripples_; }
@@ -169,6 +180,7 @@ class World {
   std::unique_ptr<WorldGenerator> generator_;
   Atmosphere atmosphere_;
   FoliageInteraction foliage_;
+  GroundFog ground_fog_;
   // The swell of the sea, where it reaches, and the ripples around the bear
   OceanWaves waves_;
   WaterMap water_map_;
@@ -182,7 +194,10 @@ class World {
   std::unique_ptr<VegetationRenderer> vegetation_;
   std::unique_ptr<WaterRenderer> water_;
   std::unique_ptr<SnowRenderer> snow_;
+  std::unique_ptr<GroundFogRenderer> ground_fog_renderer_;
   GLuint world_map_ = 0;
+  // Height of the top of the ground fog, the same view as the world map
+  GLuint ground_fog_top_ = 0;
   glm::vec2 world_map_origin_ = glm::vec2(0.0f);
   float world_map_size_ = 1.0f;
   int drawn_chunks_ = 0;

@@ -22,6 +22,7 @@ struct RenderSettings {
   bool shadows = true;
   bool normal_mapping = true;
   bool transparency = true;
+  bool ground_fog = true;  // the mist low over the ground
   bool wireframe = false;
 };
 
@@ -63,12 +64,19 @@ class RenderableScene {
    * Everything, shaded, into the HDR image (the depth buffer is cleared)
    */
   virtual void DrawMain(const RenderSettings& settings) = 0;
+  /**
+   * Binds what the ground fog pass reads (Shader/ground_fog.frag: the height
+   * of the top of the fog, the field of the stirred up fog, the sky)
+   * @return false if the scene has no ground fog
+   */
+  virtual bool BindGroundFog() { return false; }
 };
 
 /**
  * Renders a frame: the cascaded shadow maps of the sun, the scene into an HDR
- * image, then the bloom, the auto exposure (eye adaptation) and the tone
- * mapping into the window
+ * image, the ground fog through its depth (at half the resolution), then the
+ * bloom, the auto exposure (eye adaptation) and the tone mapping into the
+ * window
  */
 class Renderer {
  public:
@@ -103,17 +111,26 @@ class Renderer {
   void ReleaseTargets();
   void RenderShadows(RenderableScene& scene);
   void PostProcess(const RenderSettings& settings, float time_delta);
+  void RenderGroundFog();
 
   int width_, height_;
   int shadow_size_;
+  int ground_fog_steps_;
   FrameUniformBuffer frame_uniforms_;
   std::vector<ShadowCascade> cascades_;
   FullscreenTriangle triangle_;
 
   std::unique_ptr<Shader> bright_pass_shader_, blur_shader_, luminance_shader_,
-      exposure_shader_, composite_shader_;
+      exposure_shader_, composite_shader_, ground_fog_shader_,
+      ground_fog_blur_shader_, ground_fog_composite_shader_;
   GLuint shadow_maps_ = 0, shadow_framebuffer_ = 0;
+  // The depth is a texture, the ground fog reads it
   GLuint hdr_framebuffer_ = 0, hdr_color_ = 0, hdr_depth_ = 0;
+  // Only the color of the HDR image (the ground fog is blended into it while
+  // it reads the depth)
+  GLuint hdr_color_framebuffer_ = 0;
+  // The ground fog at half the resolution, and the same blurred along one axis
+  GLuint ground_fog_framebuffers_[2] = {}, ground_fog_textures_[2] = {};
   GLuint bloom_framebuffers_[2] = {}, bloom_textures_[2] = {};
   GLuint luminance_framebuffer_ = 0, luminance_texture_ = 0;
   GLuint exposure_framebuffers_[2] = {}, exposure_textures_[2] = {};

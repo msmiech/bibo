@@ -321,6 +321,10 @@ add_library(bibo_core STATIC
 	BIBO/World/ChunkMesher.cpp
 	BIBO/World/FoliageInteraction.cpp
 	BIBO/World/FoliageInteraction.hpp
+	BIBO/World/GroundFog.cpp
+	BIBO/World/GroundFog.hpp
+	BIBO/World/GroundFogRenderer.cpp
+	BIBO/World/GroundFogRenderer.hpp
 	BIBO/World/Landmarks.cpp
 	BIBO/World/Landmarks.hpp
 	BIBO/World/MaterialTextures.cpp

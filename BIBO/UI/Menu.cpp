@@ -29,20 +29,11 @@ const float kLayoutHeight = 720.0f;
 
 // Settings that are applied to the game as soon as they are changed in the
 // settings menu
-const char* const kGraphicsVariables[] = {"vsync",
-                                          "hdr",
-                                          "bloom",
-                                          "shadows",
-                                          "normal_mapping",
-                                          "transparency",
-                                          "bilinear_filtering",
-                                          "mipmapping",
-                                          "wireframe",
-                                          "world_detail",
-                                          "show_frame_time",
-                                          "show_help",
-                                          "music",
-                                          "sound_effects"};
+const char* const kGraphicsVariables[] = {
+    "vsync",          "hdr",          "bloom",        "shadows",
+    "normal_mapping", "transparency", "ground_fog",   "bilinear_filtering",
+    "mipmapping",     "wireframe",    "world_detail", "show_frame_time",
+    "show_help",      "music",        "sound_effects"};
 
 /**
  * GLFW system interface of RmlUi that prints its messages (e.g. errors in the
@@ -189,6 +180,7 @@ void Menu::Impl::BindDataModel() {
   constructor.Bind("shadows", &settings.shadows);
   constructor.Bind("normal_mapping", &settings.normal_mapping);
   constructor.Bind("transparency", &settings.transparency);
+  constructor.Bind("ground_fog", &settings.ground_fog);
   constructor.Bind("bilinear_filtering", &settings.bilinear_filtering);
   constructor.Bind("mipmapping", &settings.mipmapping);
   constructor.Bind("wireframe", &settings.wireframe);

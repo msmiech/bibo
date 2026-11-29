@@ -43,13 +43,21 @@ class SkyRenderer {
 
  private:
   void RenderFace(int face);
+  /**
+   * Renders a face into face_ with all of its mip levels and copies them into
+   * the cube map (glGenerateMipmap of the cube map would compute all six faces
+   * again)
+   */
+  void UpdateFace(int face);
 
   std::unique_ptr<Shader> environment_shader_;
   std::unique_ptr<Shader> sky_shader_;
   render::FullscreenTriangle triangle_;
   GLuint environment_ = 0;
+  GLuint face_ = 0;  // 2D texture of the size of a face, with its mip levels
   GLuint framebuffer_ = 0;
   int size_;
+  int levels_;
   int aurora_steps_;
   int next_face_ = 0;
   bool complete_ = false;

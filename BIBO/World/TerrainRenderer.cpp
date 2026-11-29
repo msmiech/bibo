@@ -1,5 +1,6 @@
 #include "TerrainRenderer.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <glm/gtc/type_ptr.hpp>
 
@@ -104,7 +105,8 @@ bool TerrainRenderer::DrawChunk(const GpuChunk& chunk,
   return true;
 }
 
-int TerrainRenderer::Draw(const scene::ViewFrustum* frustum, float time) {
+int TerrainRenderer::Draw(const scene::ViewFrustum* frustum, float time,
+                          glm::vec3 camera) {
   for (auto it = fading_.begin(); it != fading_.end();) {
     if (time - it->second.start >= kFadeTime || time < it->second.start) {
       Release(it->second.old);
@@ -116,8 +118,18 @@ int TerrainRenderer::Draw(const scene::ViewFrustum* frustum, float time) {
   int drawn = 0;
   drawn_triangles_ = 0;
   shader_->Enable();
-  for (auto& entry : chunks_) {
-    if (!fading_.contains(entry.first) && DrawChunk(entry.second, frustum)) {
+  draw_order_.clear();
+  for (const auto& entry : chunks_) {
+    if (!fading_.contains(entry.first)) {
+      const Box& bounds = entry.second.bounds;
+      glm::vec3 closest = glm::clamp(camera, bounds.minimum, bounds.maximum);
+      draw_order_.emplace_back(glm::distance(camera, closest), &entry.second);
+    }
+  }
+  std::sort(draw_order_.begin(), draw_order_.end(),
+            [](const auto& a, const auto& b) { return a.first < b.first; });
+  for (const auto& [distance, chunk] : draw_order_) {
+    if (DrawChunk(*chunk, frustum)) {
       ++drawn;
     }
   }

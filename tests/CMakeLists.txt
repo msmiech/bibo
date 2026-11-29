@@ -16,6 +16,7 @@ add_executable(bibo_tests
 	unit/CharacterControllerTest.cpp
 	unit/DemoScriptTest.cpp
 	unit/FoliageTest.cpp
+	unit/FramePacerTest.cpp
 	unit/FramePoolTest.cpp
 	unit/FurTest.cpp
 	unit/GameRulesTest.cpp

@@ -3,7 +3,6 @@
 #include <ft2build.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -11,7 +10,6 @@
 #include <memory>
 #include <sstream>
 #include <string>
-#include <thread>
 #include <variant>
 #include <vector>
 
@@ -22,22 +20,22 @@
 #include "Util/Console.hpp"
 #include "Util/DemoScript.hpp"
 #include "Util/Display.hpp"
+#include "Util/FramePacer.hpp"
 #include "Util/FrameRecorder.hpp"
 #include "Util/Input.hpp"
 #include "Util/Settings.hpp"
 #include FT_FREETYPE_H
 
 namespace audio = bibo::audio;
-namespace chrono = std::chrono;
 namespace display = bibo::display;
 namespace input = bibo::input;
 namespace physics = bibo::physics;
 namespace render = bibo::render;
-namespace this_thread = std::this_thread;
 namespace ui = bibo::ui;
 namespace util = bibo::util;
 namespace world = bibo::world;
 using bibo::DemoScript;
+using bibo::FramePacer;
 using bibo::FrameRecorder;
 using bibo::kFullscreen;
 using bibo::kWindowed;
@@ -704,16 +702,18 @@ void KeyCallback(GLFWwindow* window, int key, int scancode, int action,
 void GameLoop() {
   auto time = glfwGetTime();
   int frame = 0;
+  // Every frame advances the game by the same time: a recording as fast as the
+  // frames can be drawn, a demo in real time
+  unique_ptr<FramePacer> pacer;
+  if (fixed_time_step > 0 && !recorder) {
+    pacer = make_unique<FramePacer>(fixed_time_step);
+  }
   while (!glfwWindowShouldClose(window)) {
+    if (pacer) {
+      pacer->WaitForFrame();
+    }
     auto time_new = glfwGetTime();
     if (fixed_time_step > 0) {
-      // Every frame advances the game by the same time: a recording as fast as
-      // the frames can be drawn, a demo in real time
-      if (!recorder) {
-        this_thread::sleep_for(
-            chrono::duration<double>(time + fixed_time_step - time_new));
-        time_new = glfwGetTime();
-      }
       time_delta = fixed_time_step;
     } else {
       time_delta = static_cast<float>(time_new - time);

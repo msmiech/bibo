@@ -4,6 +4,8 @@
 
 #include <memory>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include "../Render/ShadowCascades.hpp"
 #include "../Resources/Shader.hpp"
@@ -39,9 +41,11 @@ class TerrainRenderer {
    * @param frustum Chunks outside of it are not drawn (nullptr: all)
    * @param time Of the world (seconds), for the fades between the levels of
    * detail
+   * @param camera The chunks are drawn from the closest to the farthest, so
+   * the depth test skips the shading of what is hidden behind a hill
    * @return Number of drawn chunks
    */
-  int Draw(const scene::ViewFrustum* frustum, float time);
+  int Draw(const scene::ViewFrustum* frustum, float time, glm::vec3 camera);
   /**
    * Into a shadow map (depth only)
    */
@@ -78,6 +82,9 @@ class TerrainRenderer {
   std::unique_ptr<Shader> depth_shader_;
   std::unordered_map<ChunkKey, GpuChunk, ChunkKeyHash> chunks_;
   std::unordered_map<ChunkKey, FadingChunk, ChunkKeyHash> fading_;
+  // The chunks of the last draw with their distance from the camera (kept to
+  // reuse its memory)
+  std::vector<std::pair<float, const GpuChunk*>> draw_order_;
   std::size_t drawn_triangles_ = 0;
 };
 }  // namespace world

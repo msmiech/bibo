@@ -309,6 +309,8 @@ add_library(bibo_core STATIC
 	BIBO/Util/DemoScript.hpp
 	BIBO/Util/Display.cpp
 	BIBO/Util/Display.hpp
+	BIBO/Util/FramePacer.cpp
+	BIBO/Util/FramePacer.hpp
 	BIBO/Util/FramePool.cpp
 	BIBO/Util/FramePool.hpp
 	BIBO/Util/FrameRecorder.cpp
@@ -382,6 +384,10 @@ target_link_libraries(bibo_core PUBLIC
 	bibo_rmlui_backend
 	bibo_stb
 	bibo_miniaudio)
+if(WIN32)
+	# timeBeginPeriod (Util/FramePacer.cpp)
+	target_link_libraries(bibo_core PUBLIC winmm)
+endif()
 
 add_executable(BIBO BIBO/Main.cpp)
 target_link_libraries(BIBO PRIVATE

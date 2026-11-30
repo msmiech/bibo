@@ -56,12 +56,15 @@ double FramePacer::PlanFrame(double now) {
 void FramePacer::WaitForFrame() { PreciseSleep(PlanFrame(Now())); }
 
 void FramePacer::PreciseSleep(double seconds) const {
-  double end = Now() + seconds;
+  const double start = Now();
   double sleep_time = seconds - kSpinTime;
   if (sleep_time > 0) {
     std::this_thread::sleep_for(duration<double>(sleep_time));
   }
-  while (Now() < end) {
+  // The elapsed time is compared the way a caller measures it (Now() - its
+  // start): Now() < start + seconds rounds differently and could stop a few
+  // femtoseconds short of the time
+  while (Now() - start < seconds) {
     std::this_thread::yield();
   }
 }

@@ -311,6 +311,8 @@ add_library(bibo_core STATIC
 	BIBO/Util/Display.hpp
 	BIBO/Util/FramePacer.cpp
 	BIBO/Util/FramePacer.hpp
+	BIBO/Util/FramePool.cpp
+	BIBO/Util/FramePool.hpp
 	BIBO/Util/FrameRecorder.cpp
 	BIBO/Util/FrameRecorder.hpp
 	BIBO/Util/Input.cpp

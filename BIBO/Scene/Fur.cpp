@@ -4,6 +4,8 @@
 #include <cmath>
 #include <random>
 
+#include "../Util/FramePool.hpp"
+
 namespace bibo::fur {
 
 namespace {
@@ -24,6 +26,8 @@ const float kMaxAcceleration = 200.0f;
 const float kMaxStep = 1.0f / 120.0f;
 // Hairs thinner than this length (world units) are not simulated
 const float kMinLength = 0.005f;
+// Hairs per range of a thread (the bear has about 20000)
+const std::size_t kMinRange = 2048;
 
 float Random01(std::mt19937& generator) {
   return static_cast<float>(generator() >> 8) * (1.0f / 16777216.0f);
@@ -61,7 +65,24 @@ void GuideHairs::Update(float time_delta,
                              ? glm::normalize(environment.gravity)
                              : glm::vec3(0.0f);
 
-  for (std::size_t i = 0; i < positions.size(); ++i) {
+  // Every hair only reads the shared inputs and writes its own state, so the
+  // ranges run on several threads
+  util::FramePool::Shared().ParallelFor(
+      positions.size(), kMinRange, [&](std::size_t begin, std::size_t end) {
+        UpdateRange(begin, end, time_delta, steps, step, down, positions,
+                    normals, lengths, environment);
+      });
+  impulses_.clear();
+}
+
+void GuideHairs::UpdateRange(std::size_t begin, std::size_t end,
+                             float time_delta, int steps, float step,
+                             glm::vec3 down,
+                             const std::vector<glm::vec3>& positions,
+                             const std::vector<glm::vec3>& normals,
+                             const std::vector<float>& lengths,
+                             const Environment& environment) {
+  for (std::size_t i = begin; i < end; ++i) {
     const float length = lengths[i];
     const glm::vec3 p = positions[i];
     glm::vec3 velocity = (p - previous_positions_[i]) / time_delta;
@@ -154,7 +175,6 @@ void GuideHairs::Update(float time_delta,
       offset_velocity *= 0.8f;  // friction
     }
   }
-  impulses_.clear();
 }
 
 std::vector<Strand> GenerateStrands(const std::vector<glm::vec3>& positions,

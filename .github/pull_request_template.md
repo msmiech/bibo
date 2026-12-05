@@ -6,3 +6,4 @@
 - [ ] Start up, shaders, assets or clean up changed: `tools/smoke_test.sh build` passes
 - [ ] Formatted with the pre-commit hook (`pre-commit run --all-files`), no new compiler warnings
 - [ ] `README.md` is up to date (features, controls, build, tests, implementation details)
+- [ ] For a release: `project(BIBO VERSION ...)` in `CMakeLists.txt` is the number of the tag that follows the merge (README › Running and distributing)

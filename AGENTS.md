@@ -68,6 +68,10 @@ Rules for agents (and everyone else):
 - **The words `Failed`, `Could not`, `ERROR`, `not complete` and `below 4.3` on the console mean an error:** the smoke
   test fails when the game prints them. Use `WARNING:` (and other words) for what the game can go on without.
 - **Workflows:** do not change their triggers, `permissions` or the release steps unless that is the task.
+- **A pushed version tag is a public release:** `release.yml` publishes it on GitHub right away. Tag only when asked, and
+  only after the version in `CMakeLists.txt` was set to the same number in a pull request that passed its checks (the
+  release workflow does not run the tests). Tag its merge commit on `main` with an annotated tag like the earlier ones
+  (`git tag -a v3.6.1 -m "BIBO 3.6.1"`, see README.md › Running and distributing).
 - **Scratch files** (demo scripts, recordings, frames, logs, experiments) stay outside of the repository. `settings.cfg`
   and build folders are not committed.
 - **Several checkouts at once:** worktrees of this repository are often in use side by side, each with a running game.

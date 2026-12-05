@@ -207,14 +207,21 @@ cmake --install build --prefix BIBO-dist
 ```
 
 Ready-to-run packages for Windows and Linux are attached to the [releases](https://github.com/msmiech/bibo/releases).
-They are built by the [release workflow](.github/workflows/release.yml) when a version tag is pushed, e.g. for version 2.0:
+They are built by the [release workflow](.github/workflows/release.yml) when a version tag is pushed. A release, e.g. of version 3.6.1:
 
-```bash
-git tag 2.0
-git push origin 2.0
-```
+1. Set the version in `CMakeLists.txt` (`project(BIBO VERSION 3.6.1 ...)`) in a pull request and merge it once its checks have passed.
+   The release workflow only builds the packages and runs the smoke test with the Linux package; the tests run in the checks of the pull request.
+2. Tag the merge commit on `main` with an annotated tag, named like the earlier ones (`v1.0`, `v2.0`), and push the tag:
 
-Tags with a suffix such as `2.1-rc1` are published as pre-releases.
+   ```bash
+   git fetch origin
+   git tag -a v3.6.1 -m "BIBO 3.6.1" origin/main
+   git push origin v3.6.1
+   ```
+
+The release is called "BIBO 3.6.1", its packages `bibo-3.6.1-windows-x64.zip` and `bibo-3.6.1-linux-x64.tar.gz` (without the `v`), and its notes list the pull requests merged since the previous tag.
+Tags with a suffix such as `v3.7-rc1` are published as pre-releases.
+The game does not show its version: the number is only in `CMakeLists.txt` and in the names of the release and its packages.
 
 For a debug build (OpenGL debug output on the console) configure a separate folder with `-DCMAKE_BUILD_TYPE=Debug`, e.g. `cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug`.
 

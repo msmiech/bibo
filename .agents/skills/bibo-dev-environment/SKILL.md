@@ -116,6 +116,22 @@ the path of the library, with the line of the game further up under `required fr
 The CI pins its clang-tidy version (`build.yml`), the one of LLVM-MinGW may be older and report less: a clean local run
 does not prove a clean CI run. The jobs and what each one guards are listed in AGENTS.md › Guardrails.
 
+## Release
+Only when asked (a pushed tag publishes the release, see AGENTS.md). First a pull request that sets the version in
+`CMakeLists.txt` (`project(BIBO VERSION 3.6.1 ...)`), merged once its checks have passed; then the merge commit gets an
+annotated tag named like the earlier ones (`git tag -l`: `v1.0`, `v2.0`):
+
+```bash
+git fetch origin
+git log --oneline -1 origin/main                     # the merge commit of the version pull request
+git tag -a v3.6.1 -m "BIBO 3.6.1" origin/main
+git push origin v3.6.1
+gh run list --workflow release.yml --limit 1         # Linux and Windows packages, then the release
+gh release view v3.6.1                               # title "BIBO 3.6.1", bibo-3.6.1-linux-x64.tar.gz and -windows-x64.zip
+```
+
+A failed release run can be run again (`gh run rerun <run> --failed`): it replaces the packages of a release that exists.
+
 ## Helper scripts (Python)
 Python is not part of the game or of its build. It is installed (`python`, `python3`; with [uv](https://docs.astral.sh/uv/)
 as the default Python) for the pre-commit hook, for `tools/build_icon.py` (`tools/build_bear_cub.py` runs in Blender; each says at its top how to

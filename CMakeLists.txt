@@ -69,8 +69,8 @@ else()
 	set(ASSIMP_BUILD_ZLIB ON)
 	set(ASSIMP_INJECT_DEBUG_POSTFIX OFF)
 	FetchContent_Declare(assimp
-		URL https://github.com/assimp/assimp/archive/refs/tags/v6.0.5.tar.gz
-		URL_HASH SHA256=edf3749559c2b7d1f758ffb66fc5bec62186221e623b7f2e8969f17ee46ecb6f
+		URL https://github.com/assimp/assimp/archive/refs/tags/v6.0.6.tar.gz
+		URL_HASH SHA256=5f7ed412b76575621df0525a762b31da5874afff352b3a890c6308db4ac7204c
 		PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/PatchAssimp.cmake
 		SYSTEM)
 
@@ -106,16 +106,16 @@ endif()
 
 # stb_image: image loading (header only, replaces DevIL)
 FetchContent_Populate(stb
-	URL https://github.com/nothings/stb/archive/2c980bb59875b0d32144a71867fbdebb2f77cd20.tar.gz
-	URL_HASH SHA256=9a955b1b49a4410088a2e0ee2a9c057c3c907d0c1d75454144cb980aca0ba515
+	URL https://github.com/nothings/stb/archive/21866938dc8288aec83f31bb02e655a0d3847cd7.tar.gz
+	URL_HASH SHA256=53acae7521c3456309e5ca44a738819040e2c458b1a8e808d2950abbea5e146c
 	SOURCE_DIR ${FETCHCONTENT_BASE_DIR}/stb-src)
 add_library(bibo_stb INTERFACE)
 target_include_directories(bibo_stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 
 # miniaudio: plays the music (single file library, only the playback devices are compiled)
 FetchContent_Populate(miniaudio
-	URL https://github.com/mackron/miniaudio/archive/refs/tags/0.11.25.tar.gz
-	URL_HASH SHA256=b900edcffe979816e2560a0580b9b1216d674b4f17fbadeca8f777a7f8ab0274
+	URL https://github.com/mackron/miniaudio/archive/refs/tags/0.11.26.tar.gz
+	URL_HASH SHA256=838ba55a21c9142adf7b76bdc4351e5cd8b7ae128f46b25ec25f94ae9969c600
 	SOURCE_DIR ${FETCHCONTENT_BASE_DIR}/miniaudio-src)
 add_library(bibo_miniaudio STATIC BIBO/Audio/miniaudio.c)
 target_include_directories(bibo_miniaudio SYSTEM PUBLIC ${miniaudio_SOURCE_DIR})
@@ -155,8 +155,8 @@ set(USE_TZCNT OFF)
 set(USE_F16C OFF)
 set(USE_FMADD OFF)
 FetchContent_Declare(JoltPhysics
-	URL https://github.com/jrouwe/JoltPhysics/archive/refs/tags/v5.6.0.tar.gz
-	URL_HASH SHA256=6e069ee0172478cc78182047aac87e5310ba14a67a53348ae14cc37801fd3f8e
+	URL https://github.com/jrouwe/JoltPhysics/archive/refs/tags/v5.7.0.tar.gz
+	URL_HASH SHA256=9a0a405f2375dc4bd9f72486c56e1cbc7794c6a62e42fc48fadea45dfc93dacc
 	SOURCE_SUBDIR Build
 	SYSTEM)
 FetchContent_MakeAvailable(JoltPhysics)

@@ -542,11 +542,11 @@ and fades it in and out when it is switched on or off in the settings. Without a
 ### Libraries and Dependencies
 Downloaded automatically by CMake (see `CMakeLists.txt` for the exact versions and checksums):
 * [Assimp](https://github.com/assimp/assimp) 6.0 (model loading: Collada for the track, glTF for the bear)
-* [FreeType](https://freetype.org) 2.14 (text rendering)
+* [FreeType](https://freetype.org) 2.15 (text rendering)
 * [GLEW](https://github.com/nigels-com/glew) 2.3 (OpenGL function loading)
-* [GLFW](https://www.glfw.org) 3.4 (window and input)
+* [GLFW](https://www.glfw.org) 3.5 (window and input)
 * [GLM](https://github.com/g-truc/glm) 1.0 (math)
-* [Jolt Physics](https://github.com/jrouwe/JoltPhysics) 5.6 (physics, replaces Nvidia PhysX 3.3.4)
+* [Jolt Physics](https://github.com/jrouwe/JoltPhysics) 5.7 (physics, replaces Nvidia PhysX 3.3.4)
 * [RmlUi](https://github.com/mikke89/RmlUi) 6.3 (menus, written in RML and RCSS similar to HTML and CSS, see the `UI` folder)
 * [stb_image](https://github.com/nothings/stb) (image loading, replaces DevIL)
 * [miniaudio](https://miniaud.io) 0.11 (plays the music; public domain or MIT-0, also downloaded with `BIBO_USE_SYSTEM_LIBS`)

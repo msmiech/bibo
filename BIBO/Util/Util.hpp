@@ -7,10 +7,7 @@
 
 #include <assimp/Importer.hpp>
 #include <glm/glm.hpp>
-#include <iostream>
 #include <memory>
-#include <string>
-#include <vector>
 
 namespace bibo {
 namespace util {

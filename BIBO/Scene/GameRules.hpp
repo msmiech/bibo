@@ -1,10 +1,8 @@
 #ifndef BIBO_SCENE_GAMERULES_HPP_
 #define BIBO_SCENE_GAMERULES_HPP_
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <glm/glm.hpp>
-#include <vector>
 
 namespace bibo {
 namespace scene {

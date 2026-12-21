@@ -77,20 +77,6 @@ class Skeleton {
 };
 
 /**
- * Shortest rotation that turns one direction into another (the directions do
- * not need to be normalized)
- */
-glm::quat RotationBetween(glm::vec3 from, glm::vec3 to);
-
-/**
- * Interpolation factor for smoothing a value towards a target independent of
- * the frame rate (value += (target - value) * SmoothingFactor(...))
- * @param half_life Time after which half of the distance to the target is
- * covered
- */
-float SmoothingFactor(float half_life, float time_delta);
-
-/**
  * Damped spring that pulls a point towards a target (semi-implicit Euler,
  * stable for stiffness * dt^2 < 1)
  */

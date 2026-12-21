@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 #include <memory>
 
+#include "../Render/GlObject.hpp"
 #include "../Resources/Shader.hpp"
 
 namespace bibo {
@@ -25,9 +26,6 @@ class WaterRenderer {
    * @param low_detail Fewer triangles (software rendering)
    */
   WaterRenderer(const OceanWaves& waves, bool low_detail);
-  ~WaterRenderer();
-  WaterRenderer(const WaterRenderer&) = delete;
-  WaterRenderer& operator=(const WaterRenderer&) = delete;
 
   /**
    * The ripples to draw: uploaded if they changed since the last call
@@ -46,7 +44,9 @@ class WaterRenderer {
 
  private:
   std::unique_ptr<Shader> shader_;
-  GLuint vertex_array_ = 0, index_buffer_ = 0, ripple_texture_ = 0;
+  render::GlVertexArray vertex_array_;
+  render::GlBuffer index_buffer_;
+  render::GlTexture ripple_texture_;
   int cells_;  // per side of a level
   // In the index buffer: the grid without a hole, then with the hole at each
   // of its four places (index: offset x + 2 * offset z)
@@ -67,9 +67,6 @@ class SnowRenderer {
    * @param flakes Number of flakes in the box around the camera
    */
   explicit SnowRenderer(int flakes);
-  ~SnowRenderer();
-  SnowRenderer(const SnowRenderer&) = delete;
-  SnowRenderer& operator=(const SnowRenderer&) = delete;
 
   /**
    * @param wind_drift How far the wind has blown since the start
@@ -79,7 +76,7 @@ class SnowRenderer {
 
  private:
   std::unique_ptr<Shader> shader_;
-  GLuint vertex_array_ = 0;
+  render::GlVertexArray vertex_array_;  // without attributes
   int flakes_;
 };
 }  // namespace world

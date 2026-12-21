@@ -4,39 +4,24 @@
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "../Util/Math.hpp"
 #include "SquirrelModel.hpp"
 
 namespace bibo::scene {
 
+using math::Approach;
+using math::kUp;
+using math::RotationX;
+using math::RotationY;
+using math::Smooth;
+using math::Translation;
+
 namespace {
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
-const glm::vec3 kLeft(1.0f, 0.0f, 0.0f);
 // Upright it leans back this far (radians), its hips are this much lower then
 // (model units), the hind legs are folded forward under it
 const float kRearAngle = 1.15f, kHipDrop = 0.04f, kLegFold = 0.9f;
 // How high it hops with every bound (model units): walking, running
 const float kHopHeight = 0.035f, kBoundHeight = 0.08f;
-
-float Smooth(float t) {
-  t = std::clamp(t, 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
-}
-
-float Approach(float value, float target, float half_life, float time_delta) {
-  return value + (target - value) * (1.0f - std::exp2(-time_delta / half_life));
-}
-
-glm::mat4 RotationX(float angle) {
-  return glm::rotate(glm::mat4(1.0f), angle, kLeft);
-}
-
-glm::mat4 RotationY(float angle) {
-  return glm::rotate(glm::mat4(1.0f), angle, kUp);
-}
-
-glm::mat4 Translation(glm::vec3 offset) {
-  return glm::translate(glm::mat4(1.0f), offset);
-}
 }  // namespace
 
 Roamer::Habits Squirrel::MakeHabits() {

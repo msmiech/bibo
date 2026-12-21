@@ -1,15 +1,19 @@
 #include <catch2/catch_get_random_seed.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <random>
 
 #include "Resources/Model.hpp"
 #include "TestSupport.hpp"
+#include "Util/Math.hpp"
 #include "Util/Util.hpp"
 
+namespace math = bibo::math;
 namespace util = bibo::util;
 using bibo::resources::Model;
 using bibo::test::IsNear;
+using Catch::Matchers::WithinAbs;
 using glm::mat4;
 using glm::vec3;
 using glm::vec4;
@@ -119,5 +123,56 @@ TEST_CASE(
     vec3 origin =
         vec3(util::ConvertMatrix(result) * vec4(0.0f, 0.0f, 0.0f, 1.0f));
     CHECK_THAT(origin, IsNear(vec3(0.0f, 2.0f, 0.0f), 1e-5f));
+  }
+}
+
+TEST_CASE("Angles are wrapped to the shortest way around", "[math]") {
+  CHECK_THAT(math::WrapAngle(0.5f), WithinAbs(0.5f, 1e-6f));
+  CHECK_THAT(math::WrapAngle(math::kTau + 0.5f), WithinAbs(0.5f, 1e-5f));
+  CHECK_THAT(math::WrapAngle(1.5f * math::kPi),
+             WithinAbs(-0.5f * math::kPi, 1e-5f));
+  CHECK_THAT(math::WrapAngle(-7.0f * math::kTau - 1.0f),
+             WithinAbs(-1.0f, 1e-4f));
+}
+
+TEST_CASE("The curves for animations ease in and out", "[math]") {
+  CHECK(math::Smooth(-1.0f) == 0.0f);
+  CHECK(math::Smooth(0.5f) == 0.5f);
+  CHECK(math::Smooth(2.0f) == 1.0f);
+  // An animation of 4 seconds that blends in and out over 1 second
+  CHECK(math::Envelope(-0.1f, 4.0f, 1.0f) == 0.0f);
+  CHECK(math::Envelope(0.5f, 4.0f, 1.0f) == 0.5f);
+  CHECK(math::Envelope(2.0f, 4.0f, 1.0f) == 1.0f);
+  CHECK(math::Envelope(3.5f, 4.0f, 1.0f) == 0.5f);
+  CHECK(math::Envelope(4.1f, 4.0f, 1.0f) == 0.0f);
+}
+
+TEST_CASE("The smooth minimum only differs where the values are close",
+          "[math]") {
+  CHECK(math::SmoothMin(1.0f, 5.0f, 2.0f) == 1.0f);
+  CHECK(math::SmoothMin(5.0f, 1.0f, 2.0f) == 1.0f);
+  CHECK_THAT(math::SmoothMin(1.0f, 1.0f, 2.0f), WithinAbs(0.5f, 1e-6f));
+}
+
+TEST_CASE("A value approaches its target by half per half-life", "[math]") {
+  CHECK_THAT(math::Approach(0.0f, 8.0f, 0.5f, 0.5f), WithinAbs(4.0f, 1e-5f));
+  float steps = 0.0f;
+  for (int i = 0; i < 50; ++i) {
+    steps = math::Approach(steps, 8.0f, 0.5f, 0.01f);
+  }
+  CHECK_THAT(steps, WithinAbs(4.0f, 1e-4f));
+  CHECK(math::Approach(0.0f, 8.0f, 0.0f, 0.01f) == 8.0f);  // right away
+}
+
+TEST_CASE("The random numbers are the same with every compiler", "[math]") {
+  // The engine is specified by the standard (the 10000th number of
+  // std::mt19937 is 4123659995), the distributions are not
+  std::mt19937 random;
+  random.discard(9999);
+  CHECK(math::Random01(random) ==
+        static_cast<float>(4123659995u >> 8) / 16777216.0f);
+  for (int i = 0; i < 1000; ++i) {
+    float value = math::Uniform(random, -2.0f, 3.0f);
+    CHECK((value >= -2.0f && value < 3.0f));
   }
 }

@@ -63,40 +63,44 @@ SceneRenderer::SceneRenderer(Shader* main_shader, Camera& camera,
                                       "Shader/depth_shader.frag");
   light_shader_ = make_unique<Shader>("Shader/light_source_shader.vert",
                                       "Shader/light_source_shader.frag");
-  bear_renderer_ = make_unique<BearRenderer>(actors.GetBear().GetModel(),
-                                             Bear::kStrandCount);
+  bear_renderer_ = make_unique<BearRenderer>(
+      fur_shaders_, actors.GetBear().GetModel(), Bear::kStrandCount);
   creatures_ = make_unique<CreatureRenderer>();
   hedgehog_renderer_ =
-      make_unique<HedgehogRenderer>(actors.GetHedgehogs().size());
+      make_unique<HedgehogRenderer>(fur_shaders_, actors.GetHedgehogs().size());
 
   FurryRenderer::Strands strands{.fur_count = kBeaverFurCount, .fur_seed = 91};
   FurryRenderer::Bounds bounds{.center = vec3(0.0f, 0.5f, 0.0f),
                                .radius = 0.8f};
-  beaver_renderer_ =
-      make_unique<FurryRenderer>(BeaverModel::Build(), 1, strands, bounds);
+  beaver_renderer_ = make_unique<FurryRenderer>(
+      fur_shaders_, BeaverModel::Build(), 1, strands, bounds);
 
-  mishka_renderer_ = make_unique<BearRenderer>(actors.GetMishkaModel(),
-                                               RestingBear::kStrandCount);
+  mishka_renderer_ = make_unique<BearRenderer>(
+      fur_shaders_, actors.GetMishkaModel(), RestingBear::kStrandCount);
   mishka_renderer_->SetMaxFurLength(fur::kMaxLength * RestingBear::kFurLength);
 
   strands = {.fur_count = kChonkFurCount, .fur_seed = 133};
   bounds = {.center = vec3(0.0f, 0.35f, 0.0f), .radius = 0.8f};
   chonk_renderer_ = make_unique<FurryRenderer>(
-      RaccoonModel::Build(Actors::kChonkGirth), 1, strands, bounds);
+      fur_shaders_, RaccoonModel::Build(Actors::kChonkGirth), 1, strands,
+      bounds);
   strands.fur_count = kFanFurCount;
   strands.fur_seed = 177;
-  fans_renderer_ = make_unique<FurryRenderer>(
-      RaccoonModel::Build(), RaccoonFans::kCount, strands, bounds);
+  fans_renderer_ =
+      make_unique<FurryRenderer>(fur_shaders_, RaccoonModel::Build(),
+                                 RaccoonFans::kCount, strands, bounds);
 
   // The wild animals: a few of every kind, drawn where the bear is
   strands = {.fur_count = kSquirrelFurCount, .fur_seed = 211};
   bounds = {.center = vec3(0.0f, 0.25f, -0.05f), .radius = 0.5f};
-  squirrel_renderer_ = make_unique<FurryRenderer>(
-      SquirrelModel::Build(), Wildlife::kSquirrelCount, strands, bounds);
+  squirrel_renderer_ =
+      make_unique<FurryRenderer>(fur_shaders_, SquirrelModel::Build(),
+                                 Wildlife::kSquirrelCount, strands, bounds);
   strands = {.fur_count = kBadgerFurCount, .fur_seed = 223};
   bounds = {.center = vec3(0.0f, 0.2f, 0.0f), .radius = 0.55f};
-  badger_renderer_ = make_unique<FurryRenderer>(
-      BadgerModel::Build(), Wildlife::kBadgerCount, strands, bounds);
+  badger_renderer_ =
+      make_unique<FurryRenderer>(fur_shaders_, BadgerModel::Build(),
+                                 Wildlife::kBadgerCount, strands, bounds);
   furry_renderers_ = {hedgehog_renderer_.get(), beaver_renderer_.get(),
                       chonk_renderer_.get(),    fans_renderer_.get(),
                       squirrel_renderer_.get(), badger_renderer_.get()};
@@ -230,8 +234,7 @@ void SceneRenderer::DrawShadowCasters(const render::ShadowCascade& cascade) {
   world_.DrawShadows(cascade, camera_.GetPosition());
   creatures_->DrawShadow(cascade);
   depth_shader_->Enable();
-  glUniformMatrix4fv(depth_shader_->GetUniformLocation("lightSpaceMatrix"), 1,
-                     GL_FALSE, value_ptr(cascade.light_space));
+  depth_shader_->Set("lightSpaceMatrix", cascade.light_space);
   // Only the animals whose shadow can be seen in this map
   ViewFrustum frustum = camera_.GetViewFrustum();
   for (FurryRenderer* renderer : furry_renderers_) {
@@ -246,13 +249,13 @@ void SceneRenderer::DrawShadowCasters(const render::ShadowCascade& cascade) {
   UploadBear();
   bear_renderer_->DrawSurface(depth_shader_.get());
   for (const unique_ptr<Geometry>& geometry : geometries_) {
-    Model* model = geometry->GetModel();
+    const Model& model = geometry->GetModel();
     float scale = std::max({length(vec3(geometry->model_matrix[0])),
                             length(vec3(geometry->model_matrix[1])),
                             length(vec3(geometry->model_matrix[2]))});
     if (cascade.Contains(vec3(geometry->model_matrix *
-                              vec4(model->GetBoundingSphereCenter(), 1.0f)),
-                         model->GetBoundingSphereRadius() * scale)) {
+                              vec4(model.GetBoundingSphereCenter(), 1.0f)),
+                         model.GetBoundingSphereRadius() * scale)) {
       geometry->Draw(depth_shader_.get());
     }
   }
@@ -274,10 +277,8 @@ void SceneRenderer::DrawMain(const render::RenderSettings& settings) {
       DrawGeometries(main_shader_, view, projection,
                      view_frustum_culling_enabled_ ? &frustum : nullptr, false);
   light_shader_->Enable();
-  glUniformMatrix4fv(light_shader_->GetUniformLocation("view"), 1, GL_FALSE,
-                     value_ptr(view));
-  glUniformMatrix4fv(light_shader_->GetUniformLocation("projection"), 1,
-                     GL_FALSE, value_ptr(projection));
+  light_shader_->Set("view", view);
+  light_shader_->Set("projection", projection);
   for (const unique_ptr<Geometry>& arrow : arrows_) {
     arrow->Draw(light_shader_.get());
   }
@@ -331,19 +332,8 @@ void SceneRenderer::RenderFromCamera(Shader* shader) {
 int SceneRenderer::DrawGeometries(Shader* shader, const mat4& view,
                                   const mat4& projection,
                                   const ViewFrustum* frustum, bool with_bear) {
-  GLint view_location = shader->GetUniformLocation("view");
-  GLint projection_location = shader->GetUniformLocation("projection");
-  GLint normal_mapping_enabled_location =
-      shader->GetUniformLocation("normalMappingEnabled");
-  GLint texture_transparent_location =
-      shader->GetUniformLocation("textureTransparent");
-  if (view_location >= 0 && projection_location >= 0) {
-    glUniformMatrix4fv(view_location, 1, GL_FALSE, value_ptr(view));
-    glUniformMatrix4fv(projection_location, 1, GL_FALSE, value_ptr(projection));
-  }
-  if (texture_transparent_location >= 0) {
-    glUniform1i(texture_transparent_location, false);
-  }
+  shader->Set("view", view);
+  shader->Set("projection", projection);
 
   int drawn_geometries = 0;
   if (with_bear && (!frustum || IsBearVisible(*frustum))) {
@@ -352,38 +342,20 @@ int SceneRenderer::DrawGeometries(Shader* shader, const mat4& view,
     ++drawn_geometries;
   }
   for (const unique_ptr<Geometry>& geometry : geometries_) {
-    if (DrawGeometry(shader, geometry.get(), normal_mapping_enabled_location,
-                     frustum)) {
-      ++drawn_geometries;
+    if (frustum && !geometry->IsVisible(*frustum)) {
+      continue;
     }
+    shader->Set("normalMappingEnabled",
+                normal_mapping_enabled_ && geometry->GetHasNormalMap());
+    geometry->Draw(shader);
+    ++drawn_geometries;
   }
 
-  if (normal_mapping_enabled_location >= 0) {
-    glUniform1i(normal_mapping_enabled_location, normal_mapping_enabled_);
-  }
   glActiveTexture(GL_TEXTURE2);
   glBindTexture(GL_TEXTURE_2D, 0);
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, 0);
   return drawn_geometries;
-}
-
-bool SceneRenderer::DrawGeometry(Shader* shader, Geometry* geometry,
-                                 GLint normal_mapping_enabled_location,
-                                 const ViewFrustum* frustum) {
-  if (frustum && !geometry->IsVisible(*frustum)) {
-    return false;
-  }
-  if (normal_mapping_enabled_location >= 0) {
-    glUniform1i(normal_mapping_enabled_location,
-                normal_mapping_enabled_ && geometry->GetHasNormalMap());
-  }
-  geometry->Draw(shader);
-  glActiveTexture(GL_TEXTURE2);
-  glBindTexture(GL_TEXTURE_2D, 0);
-  glActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_2D, 0);
-  return true;
 }
 
 }  // namespace bibo::scene

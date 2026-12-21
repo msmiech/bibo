@@ -66,11 +66,7 @@ class TrackTerrain {
   glm::vec2 ClampInside(glm::vec2 position) const;
   static constexpr float kCornerRadius = 60.0f;
   static constexpr float kSmoothRadius = 10.0f;
-  glm::vec2 GetMinimum() const { return minimum_; }
-  glm::vec2 GetMaximum() const { return maximum_; }
   glm::vec2 GetCenter() const { return 0.5f * (minimum_ + maximum_); }
-  float GetLowest() const { return lowest_; }
-  float GetHighest() const { return highest_; }
 
   // Raw grid (for the path finding)
   int GetColumns() const { return columns_; }
@@ -88,7 +84,6 @@ class TrackTerrain {
   std::vector<float> heights_;
   std::vector<float> smooth_heights_;
   glm::vec2 minimum_, maximum_;  // usable rectangle
-  float lowest_ = 0.0f, highest_ = 0.0f;
 };
 }  // namespace world
 }  // namespace bibo

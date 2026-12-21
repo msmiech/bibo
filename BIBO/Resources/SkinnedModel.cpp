@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <assimp/Importer.hpp>
 #include <functional>
-#include <map>
 #include <set>
 #include <utility>
 

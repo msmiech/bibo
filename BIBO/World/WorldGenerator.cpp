@@ -35,11 +35,6 @@ const float kCaveMinWalls = 10.0f;
 const float kCaveStartClearance = 45.0f;  // no cave at the start and finish
 const float kCaveSeparation = 60.0f;      // between the ends of two caves
 
-float Smoothstep(float edge0, float edge1, float x) {
-  float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
-}
-
 // Polynomial smooth maximum: like max, but rounded where the two are close (k:
 // width of the rounding)
 float SmoothMax(float a, float b, float k) {
@@ -103,7 +98,7 @@ void WorldGenerator::Coast(glm::vec2 position, float& inland,
   glm::vec2 direction =
       distance > 1e-3f ? offset / distance : glm::vec2(1.0f, 0.0f);
   inland = CoastRadius(direction) - distance;
-  cliff = Smoothstep(
+  cliff = glm::smoothstep(
       -0.1f, 0.22f,
       noise::Fbm(direction * 2.2f + glm::vec2(31.7f, -4.2f), 2, kSeed + 13u));
 }
@@ -135,15 +130,15 @@ float WorldGenerator::ProceduralHeight(glm::vec2 position) const {
   float beach = inland < 0.0f
                     ? sea_level_ + 0.15f * inland - 0.0022f * inland * inland
                     : sea_level_ + 0.10f * inland;
-  float beach_land =
-      glm::mix(beach, std::max(beach, land), Smoothstep(12.0f, 55.0f, inland));
+  float beach_land = glm::mix(beach, std::max(beach, land),
+                              glm::smoothstep(12.0f, 55.0f, inland));
 
   // Cliff: a plateau that drops steeply into the sea
   float cliff_top = std::max(
       land, 17.0f + 5.0f * noise::Fbm(position * 0.03f, 2, kSeed + 5u));
   float cliff_foot = sea_level_ - 9.0f + 0.12f * std::min(inland, 0.0f);
   float cliff_height =
-      glm::mix(cliff_foot, cliff_top, Smoothstep(-6.0f, 4.0f, inland));
+      glm::mix(cliff_foot, cliff_top, glm::smoothstep(-6.0f, 4.0f, inland));
 
   float height = glm::mix(beach_land, cliff_height, cliff);
   float sea_floor =
@@ -176,7 +171,7 @@ float WorldGenerator::NaturalHeight(glm::vec2 position) const {
   }
   if (inside >= 0.0f) {
     return glm::mix(track_->SmoothHeight(position), track_->Height(position),
-                    Smoothstep(0.0f, kTrackBlendInside, inside));
+                    glm::smoothstep(0.0f, kTrackBlendInside, inside));
   }
   // The closest blurred height inside, averaged along the border the more the
   // further out (no straight stripes outwards)
@@ -194,8 +189,8 @@ float WorldGenerator::NaturalHeight(glm::vec2 position) const {
   // The band where the land takes over is uneven, so that the rectangle of the
   // track terrain does not show
   float warp = kTrackBlendWarp * noise::Fbm(position * 0.011f, 3, kSeed + 9u) *
-               (1.0f - Smoothstep(-20.0f, 0.0f, inside));
-  float weight = Smoothstep(-kTrackBlendOutside, 0.0f, inside + warp);
+               (1.0f - glm::smoothstep(-20.0f, 0.0f, inside));
+  float weight = glm::smoothstep(-kTrackBlendOutside, 0.0f, inside + warp);
   if (weight <= 0.0f) {
     return ProceduralHeight(position);
   }
@@ -203,16 +198,17 @@ float WorldGenerator::NaturalHeight(glm::vec2 position) const {
   float detail =
       9.0f * (noise::Ridged(position * 0.0105f, 4, kSeed + 2u) - 0.35f) +
       3.0f * noise::Fbm(position * 0.03f, 3, kSeed + 7u);
-  continued += detail * (1.0f - Smoothstep(-10.0f, 0.0f, inside));
+  continued += detail * (1.0f - glm::smoothstep(-10.0f, 0.0f, inside));
   return glm::mix(ProceduralHeight(position), continued, weight);
 }
 
 float WorldGenerator::CliffNoise(glm::vec3 position, float inland,
                                  float cliff) const {
-  float band = 1.0f - Smoothstep(5.0f, 18.0f, std::abs(inland));
+  float band = 1.0f - glm::smoothstep(5.0f, 18.0f, std::abs(inland));
   // Only on the face of the cliff, not on top of it (no floating rocks)
-  float face = Smoothstep(sea_level_ - 15.0f, sea_level_ - 7.0f, position.y) *
-               (1.0f - Smoothstep(11.0f, 16.5f, position.y));
+  float face =
+      glm::smoothstep(sea_level_ - 15.0f, sea_level_ - 7.0f, position.y) *
+      (1.0f - glm::smoothstep(11.0f, 16.5f, position.y));
   float weight = cliff * band * face;
   if (weight <= 0.0f) {
     return 0.0f;
@@ -370,10 +366,11 @@ float WorldGenerator::SnowCover(glm::vec3 position, glm::vec3 surface_normal,
   }
   glm::vec2 ground(position.x, position.z);
   float patches = noise::Fbm(ground * 0.06f, 4, kSeed + 50u);
-  float altitude = Smoothstep(18.0f, 45.0f, position.y);
-  float cover = Smoothstep(0.12f, 0.32f, patches + 0.8f * altitude - 0.08f);
-  cover *= Smoothstep(0.68f, 0.9f, surface_normal.y);
-  cover *= Smoothstep(0.2f, 0.6f, visibility);
+  float altitude = glm::smoothstep(18.0f, 45.0f, position.y);
+  float cover =
+      glm::smoothstep(0.12f, 0.32f, patches + 0.8f * altitude - 0.08f);
+  cover *= glm::smoothstep(0.68f, 0.9f, surface_normal.y);
+  cover *= glm::smoothstep(0.2f, 0.6f, visibility);
   cover *= 1.0f - 0.85f * surface.trail;
   cover *= 1.0f - surface.sand;
   return std::clamp(cover, 0.0f, 1.0f);
@@ -431,29 +428,30 @@ SurfaceMaterial WorldGenerator::Material(glm::vec3 position,
   glm::vec2 ground(position.x, position.z);
   float inland, cliff;
   Coast(ground, inland, cliff);
-  float beach = 1.0f - Smoothstep(10.0f, 24.0f, inland);
-  result.sand =
-      beach * (1.0f - Smoothstep(0.35f, 0.75f, cliff)) *
-      (1.0f - Smoothstep(sea_level_ + 3.0f, sea_level_ + 5.5f, position.y));
+  float beach = 1.0f - glm::smoothstep(10.0f, 24.0f, inland);
+  result.sand = beach * (1.0f - glm::smoothstep(0.35f, 0.75f, cliff)) *
+                (1.0f - glm::smoothstep(sea_level_ + 3.0f, sea_level_ + 5.5f,
+                                        position.y));
   if (position.y < sea_level_ - 0.6f) {
     result.sand = std::max(result.sand, 1.0f - 0.7f * cliff);  // sea floor
   }
-  result.cliff = cliff * (1.0f - Smoothstep(16.0f, 32.0f, inland));
+  result.cliff = cliff * (1.0f - glm::smoothstep(16.0f, 32.0f, inland));
 
   TrackPath::Nearest nearest = path_->FindNearest(ground);
   if (nearest.found && position.y < nearest.floor_height + 2.5f) {
     float edge = TrackPath::kTrailHalfWidth +
                  0.5f * noise::Fbm(glm::vec2(nearest.distance * 0.15f, 1.7f), 2,
                                    kSeed + 40u);
-    result.trail = 1.0f - Smoothstep(edge - 0.8f, edge + 0.7f,
-                                     std::abs(nearest.trail_lateral));
+    result.trail = 1.0f - glm::smoothstep(edge - 0.8f, edge + 0.7f,
+                                          std::abs(nearest.trail_lateral));
   }
   if (landmarks_ && position.y > Height(ground) - 1.5f) {
     result.trail = std::max(result.trail, landmarks_->Trail(ground));
   }
   // The trail ends at the water line (wet earth at the shore, the shader
   // darkens it)
-  result.trail *= Smoothstep(sea_level_ - 0.5f, sea_level_ + 0.05f, position.y);
+  result.trail *=
+      glm::smoothstep(sea_level_ - 0.5f, sea_level_ + 0.05f, position.y);
   if (IsInCave(position) || position.y < CaveRoofTop(ground) - 1.0f) {
     result.cave = 1.0f;
   }

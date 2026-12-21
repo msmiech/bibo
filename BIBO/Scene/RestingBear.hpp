@@ -63,7 +63,6 @@ class RestingBear : public Animal, public TalkPartner {
   static void PaintCoat(resources::SkinnedModel& model);
 
   glm::vec3 GetPosition() const override { return position_; }
-  glm::vec3 GetDirection() const { return direction_; }
   /**
    * Between its eyes (world space), e.g. for the bear to look at
    */
@@ -102,7 +101,6 @@ class RestingBear : public Animal, public TalkPartner {
   glm::vec3 Scaled(glm::vec3 rig_point) const {
     return position_ + (rig_point - position_) * kScale;
   }
-  const resources::SkinnedModel& GetModel() const { return model_; }
   // Skinned vertices of the model in world space (updated every frame)
   const std::vector<glm::vec3>& GetPositions() const { return positions_; }
   const std::vector<glm::vec3>& GetNormals() const { return normals_; }

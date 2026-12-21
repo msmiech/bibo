@@ -115,12 +115,6 @@ class SceneRenderer : public render::RenderableScene {
   int DrawGeometries(Shader* shader, const glm::mat4& view,
                      const glm::mat4& projection, const ViewFrustum* frustum,
                      bool with_bear);
-  /**
-   * @return false if the geometry is outside of the frustum and was not drawn
-   */
-  bool DrawGeometry(Shader* shader, Geometry* geometry,
-                    GLint normal_mapping_enabled_location,
-                    const ViewFrustum* frustum);
 
   Shader* main_shader_;
   Camera& camera_;
@@ -131,6 +125,7 @@ class SceneRenderer : public render::RenderableScene {
 
   std::unique_ptr<Shader> depth_shader_;
   std::unique_ptr<Shader> light_shader_;
+  FurShaders fur_shaders_;
   std::unique_ptr<BearRenderer> bear_renderer_;
   unsigned int bear_uploaded_ = 0;
   // The salmon, the droplets, the seagulls and the exclamation marks

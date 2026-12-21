@@ -70,7 +70,6 @@ class World {
     WorldStreamer::Statistics streaming;
     int meshes = 0;  // chunks with a mesh on the graphics card
     int drawn_chunks = 0;
-    std::size_t drawn_triangles = 0;
     std::size_t water_triangles = 0;
     int drawn_instances = 0;
     std::size_t instances = 0;
@@ -164,15 +163,8 @@ class World {
   void SetDetail(int level);
   const WorldGenerator& GetGenerator() const { return *generator_; }
   const Atmosphere& GetAtmosphere() const { return atmosphere_; }
-  const FoliageInteraction& GetFoliageInteraction() const { return foliage_; }
-  const GroundFog& GetGroundFog() const { return ground_fog_; }
-  const GroundFogRenderer& GetGroundFogRenderer() const {
-    return *ground_fog_renderer_;
-  }
-  const OceanWaves& GetWaves() const { return waves_; }
   const WaterMap& GetWaterMap() const { return water_map_; }
   const WaterRipples& GetRipples() const { return *ripples_; }
-  float GetTime() const { return time_; }
   Statistics GetStatistics() const;
 
  private:
@@ -197,9 +189,9 @@ class World {
   std::unique_ptr<WaterRenderer> water_;
   std::unique_ptr<SnowRenderer> snow_;
   std::unique_ptr<GroundFogRenderer> ground_fog_renderer_;
-  GLuint world_map_ = 0;
+  render::GlTexture world_map_;
   // Height of the top of the ground fog, the same view as the world map
-  GLuint ground_fog_top_ = 0;
+  render::GlTexture ground_fog_top_;
   glm::vec2 world_map_origin_ = glm::vec2(0.0f);
   float world_map_size_ = 1.0f;
   int drawn_chunks_ = 0;

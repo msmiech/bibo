@@ -2,18 +2,26 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "../Util/Math.hpp"
 #include "RaccoonModel.hpp"
 
 namespace bibo::scene {
 
+using math::Approach;
+using math::Envelope;
+using math::kForward;
+using math::kPi;
+using math::kUp;
+using math::RotationX;
+using math::RotationY;
+using math::Smooth;
+using math::Translation;
+using math::Uniform;
+using math::WrapAngle;
+
 namespace {
-const float kPi = glm::pi<float>();
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
-const glm::vec3 kLeft(1.0f, 0.0f, 0.0f);
-const glm::vec3 kForward(0.0f, 0.0f, 1.0f);
 const float kTurnRate = 4.0f;  // radians per second
 // Upright it leans back this far (radians), sitting a bit less; its hips are
 // this much lower then (model units)
@@ -27,36 +35,6 @@ const float kJumpDuration = 0.6f, kJumpHeight = 0.55f;
 const float kWashDuration = 2.6f;
 // Height of the marker above the face (world units)
 const float kMarkerHeight = 1.0f;
-
-float WrapAngle(float angle) { return std::remainder(angle, 2.0f * kPi); }
-
-float Smooth(float t) {
-  t = std::clamp(t, 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
-}
-
-float Envelope(float time, float duration, float fade) {
-  if (time < 0.0f || time > duration) {
-    return 0.0f;
-  }
-  return Smooth(time / fade) * Smooth((duration - time) / fade);
-}
-
-float Approach(float value, float target, float half_life, float time_delta) {
-  return value + (target - value) * (1.0f - std::exp2(-time_delta / half_life));
-}
-
-glm::mat4 RotationX(float angle) {
-  return glm::rotate(glm::mat4(1.0f), angle, kLeft);
-}
-
-glm::mat4 RotationY(float angle) {
-  return glm::rotate(glm::mat4(1.0f), angle, kUp);
-}
-
-glm::mat4 Translation(glm::vec3 offset) {
-  return glm::translate(glm::mat4(1.0f), offset);
-}
 
 // Advances a timer of an animation, -1 when it is over
 void Advance(float& timer, float duration, float time_delta) {
@@ -82,11 +60,6 @@ Raccoon::Raccoon(Ground ground, std::uint32_t seed, float girth)
   Reset();
 }
 
-float Raccoon::Uniform(float from, float to) {
-  return from + (to - from) * static_cast<float>(random_() >> 8) *
-                    (1.0f / 16777216.0f);
-}
-
 void Raccoon::Reset() {
   random_.seed(seed_);
   time_ = activity_time_ = 0.0f;
@@ -94,8 +67,8 @@ void Raccoon::Reset() {
   talk_blend_ = mouth_ = nod_ = stride_ = gait_phase_ = head_yaw_ =
       head_pitch_ = 0.0f;
   mouth_time_ = hop_time_ = jump_time_ = wash_time_ = -1.0f;
-  next_hop_ = Uniform(0.3f, 1.0f);
-  next_wash_ = Uniform(3.0f, 6.0f);
+  next_hop_ = Uniform(random_, 0.3f, 1.0f);
+  next_wash_ = Uniform(random_, 3.0f, 6.0f);
   chatters_ = 0;
   if (sits_) {
     position_ = home_;
@@ -237,7 +210,7 @@ void Raccoon::Update(float time_delta, glm::vec3 bear) {
         hop_time_ = 0.0f;
         mouth_time_ = 0.0f;
         ++chatters_;
-        next_hop_ = Uniform(0.6f, 1.6f);
+        next_hop_ = Uniform(random_, 0.6f, 1.6f);
       }
       break;
     case Activity::kSitting:
@@ -252,7 +225,7 @@ void Raccoon::Update(float time_delta, glm::vec3 bear) {
         next_wash_ -= time_delta;
         if (next_wash_ <= 0.0f) {
           wash_time_ = 0.0f;
-          next_wash_ = Uniform(5.0f, 10.0f);
+          next_wash_ = Uniform(random_, 5.0f, 10.0f);
         }
       }
       break;

@@ -13,7 +13,6 @@ using bibo::test::AssetPath;
 using bibo::test::GameNodeNames;
 using bibo::test::GlContext;
 using bibo::test::IsNear;
-using bibo::test::kTrackFile;
 using bibo::test::NodeModelMatrix;
 using bibo::test::NormalMappedNodeNames;
 using bibo::test::TrackNode;
@@ -43,23 +42,18 @@ TEST_CASE("The meshes of every node of the game are uploaded completely",
       std::ranges::find(normal_mapped, name) != normal_mapped.end();
 
   REQUIRE_FALSE(model.meshes.empty());
-  for (Mesh* mesh : model.meshes) {
-    REQUIRE(mesh->vertices != nullptr);
-    REQUIRE(mesh->indices != nullptr);
-    CHECK(mesh->normals != nullptr);
+  for (const Mesh& mesh : model.meshes) {
+    const std::size_t vertex_count = mesh.vertices.size();
+    REQUIRE(vertex_count > 0);
+    CHECK(mesh.normals.size() == vertex_count);
     if (has_normal_map) {
-      CHECK(mesh->tex_coords != nullptr);
-      CHECK(mesh->tangents != nullptr);
-      CHECK(mesh->bitangents != nullptr);
+      CHECK(mesh.tex_coords.size() == vertex_count);
+      CHECK(mesh.tangents.size() == vertex_count);
+      CHECK(mesh.bitangents.size() == vertex_count);
     }
-    CHECK(mesh->num_faces > 0);
-    for (unsigned int i = 0; i < mesh->num_faces * 3; ++i) {
-      if (mesh->indices[i] >= mesh->num_vertices) {
-        FAIL("Index " << i << " is " << mesh->indices[i]
-                      << ", but there are only " << mesh->num_vertices
-                      << " vertices");
-      }
-    }
+    REQUIRE_FALSE(mesh.indices.empty());
+    CHECK(mesh.indices.size() % 3 == 0);
+    CHECK(*std::ranges::max_element(mesh.indices) < vertex_count);
   }
   CHECK_THAT(gl.Errors(), Catch::Matchers::IsEmpty());
 }
@@ -136,9 +130,8 @@ TEST_CASE("A geometry is placed where its node is in the track",
   auto texture = Texture::CreateCheckerboard(16, 2, 0);
   const mat4 node_matrix = NodeModelMatrix(TrackNode("Rock1"));
 
-  SECTION("Loaded from the file") {
-    Geometry rock(mat4(1.0f), &shader, AssetPath(kTrackFile).string().c_str(),
-                  "Rock1", texture.get());
+  SECTION("Without normal map") {
+    Geometry rock(mat4(1.0f), &shader, &TrackScene(), "Rock1", texture.get());
     CHECK_THAT(rock.model_matrix, IsNear(node_matrix, 1e-4f));
     CHECK(rock.GetPosition() == vec3(rock.model_matrix[3]));
     CHECK_FALSE(rock.GetHasNormalMap());
@@ -154,8 +147,8 @@ TEST_CASE("A geometry is placed where its node is in the track",
 
   SECTION("With normal map") {
     auto normal_map = Texture::CreateCheckerboard(16, 2, 2);
-    Geometry rock(mat4(1.0f), &shader, AssetPath(kTrackFile).string().c_str(),
-                  "Rock1", texture.get(), normal_map.get());
+    Geometry rock(mat4(1.0f), &shader, &TrackScene(), "Rock1", texture.get(),
+                  normal_map.get());
     CHECK(rock.GetHasNormalMap());
 
     shader.Enable();
@@ -213,12 +206,9 @@ TEST_CASE("The bounding sphere of a model contains all of its vertices",
   CAPTURE(center, radius);
   REQUIRE(radius > 0.0f);
   float farthest = 0.0f;
-  for (Mesh* mesh : model.meshes) {
-    for (unsigned int i = 0; i < mesh->num_vertices; ++i) {
-      farthest = std::max(
-          farthest, glm::distance(center, vec3(mesh->vertices[i * 3],
-                                               mesh->vertices[i * 3 + 1],
-                                               mesh->vertices[i * 3 + 2])));
+  for (const Mesh& mesh : model.meshes) {
+    for (const vec3& vertex : mesh.vertices) {
+      farthest = std::max(farthest, glm::distance(center, vertex));
     }
   }
   CHECK(farthest <= radius * 1.0001f);
@@ -233,7 +223,7 @@ TEST_CASE("A geometry is visible if its bounding sphere is in the view frustum",
   Geometry rock(mat4(1.0f), &shader, &TrackScene(), "Rock1", nullptr);
   const vec3 rock_center =
       vec3(rock.model_matrix *
-           glm::vec4(rock.GetModel()->GetBoundingSphereCenter(), 1.0f));
+           glm::vec4(rock.GetModel().GetBoundingSphereCenter(), 1.0f));
   const vec3 camera = rock_center + vec3(0.0f, 0.0f, 20.0f);
 
   auto frustum_looking_at = [&](vec3 look_at) {

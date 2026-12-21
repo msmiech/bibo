@@ -1,15 +1,21 @@
 #include "Seagull.hpp"
 
 #include <algorithm>
-#include <glm/gtc/constants.hpp>
+
+#include "../Util/Math.hpp"
 
 namespace bibo::scene {
 
+using math::Approach;
+using math::Flat;
+using math::kForward;
+using math::kLeft;
+using math::kPi;
+using math::kUp;
+using math::Uniform;
+using math::WrapAngle;
+
 namespace {
-const float kPi = glm::pi<float>();
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
-const glm::vec3 kLeft(1.0f, 0.0f, 0.0f);
-const glm::vec3 kForward(0.0f, 0.0f, 1.0f);
 // How fast it turns in the air (radians per second) and climbs or sinks
 const float kTurnRate = 1.5f, kLandingTurnRate = 2.8f;
 const float kMaxClimb = 3.5f, kMaxSink = 3.0f;
@@ -21,23 +27,10 @@ const float kFinalDistance = 3.0f, kFinalSpeed = 2.2f;
 const float kWalkRadius = 2.5f;
 // Beats of the wings per second
 const float kFlapRate = 2.6f;
-
-float WrapAngle(float angle) { return std::remainder(angle, 2.0f * kPi); }
-
-float Approach(float value, float target, float half_life, float time_delta) {
-  return value + (target - value) * (1.0f - std::exp2(-time_delta / half_life));
-}
-
-glm::vec2 Flat(glm::vec3 v) { return glm::vec2(v.x, v.z); }
 }  // namespace
 
 Seagull::Seagull(Ground ground, Surface surface)
     : ground_(std::move(ground)), surface_(std::move(surface)) {}
-
-float Seagull::Uniform(float from, float to) {
-  return from + (to - from) * static_cast<float>(random_() >> 8) *
-                    (1.0f / 16777216.0f);
-}
 
 void Seagull::SetActivity(Activity next) {
   activity_ = next;
@@ -48,15 +41,15 @@ void Seagull::Stand() {
   SetActivity(Activity::kStanding);
   position_ = spot_ + kUp * (kSeagullStandHeight * kScale);
   pitch_ = bank_ = speed_ = climb_ = 0.0f;
-  next_change_ = Uniform(10.0f, 28.0f);
-  next_walk_ = Uniform(2.0f, 6.0f);
+  next_change_ = Uniform(random_, 10.0f, 28.0f);
+  next_walk_ = Uniform(random_, 2.0f, 6.0f);
 }
 
 void Seagull::TakeOff() {
   SetActivity(Activity::kTakingOff);
   speed_ = 2.5f;
   climb_ = 2.0f;
-  next_change_ = Uniform(14.0f, 32.0f);
+  next_change_ = Uniform(random_, 14.0f, 32.0f);
 }
 
 bool Seagull::Settle(glm::vec2 spot, std::uint32_t seed) {
@@ -67,15 +60,15 @@ bool Seagull::Settle(glm::vec2 spot, std::uint32_t seed) {
   random_.seed(seed);
   spot_ = glm::vec3(spot.x, height, spot.y);
   bear_ = glm::vec3(1e9f);
-  time_ = Uniform(0.0f, 20.0f);
+  time_ = Uniform(random_, 0.0f, 20.0f);
   flap_ = flap_phase_ = 0.0f;
-  circle_radius_ = Uniform(8.0f, 14.0f);
-  altitude_ = Uniform(kMinAltitude, kMaxAltitude);
-  circle_direction_ = Uniform(0.0f, 1.0f) < 0.5f ? -1.0f : 1.0f;
-  yaw_ = Uniform(-kPi, kPi);
+  circle_radius_ = Uniform(random_, 8.0f, 14.0f);
+  altitude_ = Uniform(random_, kMinAltitude, kMaxAltitude);
+  circle_direction_ = Uniform(random_, 0.0f, 1.0f) < 0.5f ? -1.0f : 1.0f;
+  yaw_ = Uniform(random_, -kPi, kPi);
   if (seed % 3u == 0u) {
     // In the air already, on its circle
-    float angle = Uniform(0.0f, 2.0f * kPi);
+    float angle = Uniform(random_, 0.0f, 2.0f * kPi);
     glm::vec2 at =
         spot + circle_radius_ * glm::vec2(std::cos(angle), std::sin(angle));
     position_ =
@@ -85,7 +78,7 @@ bool Seagull::Settle(glm::vec2 spot, std::uint32_t seed) {
     SetActivity(Activity::kFlying);
     speed_ = kFlightSpeed;
     climb_ = pitch_ = bank_ = 0.0f;
-    next_change_ = Uniform(8.0f, 30.0f);
+    next_change_ = Uniform(random_, 8.0f, 30.0f);
   } else {
     Stand();
   }
@@ -181,10 +174,11 @@ void Seagull::Update(float time_delta) {
       if (next_change_ <= 0.0f) {
         TakeOff();
       } else if (next_walk_ <= 0.0f) {
-        next_walk_ = Uniform(3.0f, 8.0f);
-        float angle = Uniform(0.0f, 2.0f * kPi);
+        next_walk_ = Uniform(random_, 3.0f, 8.0f);
+        float angle = Uniform(random_, 0.0f, 2.0f * kPi);
         glm::vec2 candidate =
-            Flat(spot_) + kWalkRadius * std::sqrt(Uniform(0.0f, 1.0f)) *
+            Flat(spot_) + kWalkRadius *
+                              std::sqrt(Uniform(random_, 0.0f, 1.0f)) *
                               glm::vec2(std::cos(angle), std::sin(angle));
         float height;
         if (ground_(candidate, height) &&
@@ -226,7 +220,7 @@ void Seagull::Update(float time_delta) {
     case Activity::kLanding: {
       if (bear_from_spot < kShyDistance) {
         SetActivity(Activity::kFlying);  // not next to the bear
-        next_change_ = Uniform(6.0f, 14.0f);
+        next_change_ = Uniform(random_, 6.0f, 14.0f);
         break;
       }
       glm::vec3 stand = spot_ + kUp * (kSeagullStandHeight * kScale);

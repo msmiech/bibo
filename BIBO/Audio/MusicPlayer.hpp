@@ -25,10 +25,6 @@ class MusicPlayer {
    */
   void SetEnabled(bool enabled);
   /**
-   * @param volume 0 to 1
-   */
-  void SetVolume(float volume);
-  /**
    * Plays a sound once, on top of the music (ignored while the sounds are not
    * synthesized yet)
    * @param variant See SoundEffectVariants (wraps around)
@@ -40,15 +36,6 @@ class MusicPlayer {
    * SetEnabled)
    */
   void SetEffectsEnabled(bool enabled);
-  /**
-   * @return false if there is no audio device
-   */
-  bool HasDevice() const;
-  /**
-   * @return true when the music was synthesized and is playing (also while it
-   * is faded out)
-   */
-  bool IsPlaying() const;
 
  private:
   struct Impl;

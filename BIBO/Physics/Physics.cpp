@@ -35,7 +35,11 @@
 #include <mutex>
 #include <string>
 
+#include "../Util/Math.hpp"
+
 namespace bibo::physics {
+
+using math::RotationBetween;
 
 namespace {
 // Object layers: static bodies never need to be tested against other static
@@ -142,24 +146,6 @@ glm::mat4 ToGlm(const JPH::Mat44& matrix) {
     result[column] = glm::vec4(c.GetX(), c.GetY(), c.GetZ(), c.GetW());
   }
   return result;
-}
-
-/**
- * Shortest rotation from one direction to another
- */
-glm::quat RotationBetween(glm::vec3 from, glm::vec3 to) {
-  from = glm::normalize(from);
-  to = glm::normalize(to);
-  float cosine = glm::dot(from, to);
-  if (cosine < -0.9999f) {
-    glm::vec3 axis = glm::cross(glm::vec3(1.0f, 0.0f, 0.0f), from);
-    if (glm::dot(axis, axis) < 1e-6f) {
-      axis = glm::cross(glm::vec3(0.0f, 0.0f, 1.0f), from);
-    }
-    return glm::angleAxis(glm::pi<float>(), glm::normalize(axis));
-  }
-  glm::vec3 axis = glm::cross(from, to);
-  return glm::normalize(glm::quat(1.0f + cosine, axis.x, axis.y, axis.z));
 }
 }  // namespace
 

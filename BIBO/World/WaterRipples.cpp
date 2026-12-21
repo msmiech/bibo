@@ -4,6 +4,8 @@
 #include <cmath>
 #include <utility>
 
+#include "../Util/Math.hpp"
+
 namespace bibo::world {
 
 namespace {
@@ -45,8 +47,7 @@ glm::vec2 WaterRipples::CellCenter(int column, int row) const {
 }
 
 float WaterRipples::Wetness(glm::vec2 position) const {
-  float t = std::clamp(depth_(position) / kFullSpeedDepth, 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
+  return math::Smooth(depth_(position) / kFullSpeedDepth);
 }
 
 void WaterRipples::MoveWindow(glm::ivec2 origin) {

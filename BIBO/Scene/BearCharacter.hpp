@@ -113,7 +113,6 @@ class BearCharacter {
    * @param position Center of the character capsule
    */
   void SetStart(glm::vec3 position, glm::vec3 direction);
-  glm::vec3 GetStartPosition() const { return start_position_; }
   /**
    * From the center of the character capsule down to the ground it stands on
    */
@@ -222,7 +221,6 @@ class BearCharacter {
   }
 
   const BearRig& GetRig() const { return rig_; }
-  const resources::SkinnedModel& GetModel() const { return model_; }
   // Skinned vertices of the model in world space (updated every frame)
   const std::vector<glm::vec3>& GetPositions() const { return positions_; }
   const std::vector<glm::vec3>& GetNormals() const { return normals_; }

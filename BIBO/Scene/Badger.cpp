@@ -2,35 +2,20 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "../Util/Math.hpp"
 #include "BadgerModel.hpp"
 
 namespace bibo::scene {
 
-namespace {
-const float kPi = glm::pi<float>();
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
-const glm::vec3 kLeft(1.0f, 0.0f, 0.0f);
-const glm::vec3 kForward(0.0f, 0.0f, 1.0f);
-
-float Approach(float value, float target, float half_life, float time_delta) {
-  return value + (target - value) * (1.0f - std::exp2(-time_delta / half_life));
-}
-
-glm::mat4 RotationX(float angle) {
-  return glm::rotate(glm::mat4(1.0f), angle, kLeft);
-}
-
-glm::mat4 RotationY(float angle) {
-  return glm::rotate(glm::mat4(1.0f), angle, kUp);
-}
-
-glm::mat4 Translation(glm::vec3 offset) {
-  return glm::translate(glm::mat4(1.0f), offset);
-}
-}  // namespace
+using math::Approach;
+using math::kForward;
+using math::kPi;
+using math::kUp;
+using math::RotationX;
+using math::RotationY;
+using math::Translation;
 
 Roamer::Habits Badger::MakeHabits() {
   Habits habits;

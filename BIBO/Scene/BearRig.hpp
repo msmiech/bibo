@@ -233,10 +233,6 @@ class BearRig {
    */
   float GetGetUpDuration() const;
 
-  /**
-   * World transforms of all bones in the current pose
-   */
-  const std::vector<glm::mat4>& GetWorldMatrices() const { return world_; }
   void SkinMatrices(std::vector<glm::mat4>& result) const;
   glm::vec3 GetBonePosition(int bone) const {
     return glm::vec3(world_[bone][3]);

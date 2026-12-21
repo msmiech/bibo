@@ -203,15 +203,19 @@ add_library(bibo_core STATIC
 	BIBO/Audio/SoundEffects.hpp
 	BIBO/Physics/Physics.cpp
 	BIBO/Physics/Physics.hpp
+	BIBO/Render/DebugOutput.cpp
+	BIBO/Render/DebugOutput.hpp
 	BIBO/Render/FrameUniforms.cpp
 	BIBO/Render/FrameUniforms.hpp
+	BIBO/Render/GlObject.hpp
 	BIBO/Render/Renderer.cpp
 	BIBO/Render/Renderer.hpp
 	BIBO/Render/RenderUtil.cpp
 	BIBO/Render/RenderUtil.hpp
 	BIBO/Render/ShadowCascades.cpp
 	BIBO/Render/ShadowCascades.hpp
-	BIBO/Resources/Material.hpp
+	BIBO/Render/TextRenderer.cpp
+	BIBO/Render/TextRenderer.hpp
 	BIBO/Resources/Mesh.cpp
 	BIBO/Resources/Mesh.hpp
 	BIBO/Resources/Model.cpp
@@ -254,6 +258,8 @@ add_library(bibo_core STATIC
 	BIBO/Scene/Events.hpp
 	BIBO/Scene/Fur.cpp
 	BIBO/Scene/Fur.hpp
+	BIBO/Scene/FurDrawing.cpp
+	BIBO/Scene/FurDrawing.hpp
 	BIBO/Scene/FurryModel.cpp
 	BIBO/Scene/FurryModel.hpp
 	BIBO/Scene/FurryRenderer.cpp
@@ -302,6 +308,8 @@ add_library(bibo_core STATIC
 	BIBO/Scene/ViewFrustum.hpp
 	BIBO/Scene/Wildlife.cpp
 	BIBO/Scene/Wildlife.hpp
+	BIBO/UI/Hud.cpp
+	BIBO/UI/Hud.hpp
 	BIBO/UI/Menu.cpp
 	BIBO/UI/Menu.hpp
 	BIBO/Util/Console.hpp
@@ -317,6 +325,8 @@ add_library(bibo_core STATIC
 	BIBO/Util/FrameRecorder.hpp
 	BIBO/Util/Input.cpp
 	BIBO/Util/Input.hpp
+	BIBO/Util/Math.cpp
+	BIBO/Util/Math.hpp
 	BIBO/Util/Settings.cpp
 	BIBO/Util/Settings.hpp
 	BIBO/Util/Util.cpp
@@ -329,6 +339,8 @@ add_library(bibo_core STATIC
 	BIBO/World/GroundFog.hpp
 	BIBO/World/GroundFogRenderer.cpp
 	BIBO/World/GroundFogRenderer.hpp
+	BIBO/World/InstancedMesh.cpp
+	BIBO/World/InstancedMesh.hpp
 	BIBO/World/Landmarks.cpp
 	BIBO/World/Landmarks.hpp
 	BIBO/World/MaterialTextures.cpp
@@ -381,6 +393,7 @@ target_link_libraries(bibo_core PUBLIC
 	glfw
 	glm::glm
 	assimp::assimp
+	Freetype::Freetype
 	Jolt
 	bibo_rmlui_backend
 	bibo_stb
@@ -391,9 +404,7 @@ if(WIN32)
 endif()
 
 add_executable(BIBO BIBO/Main.cpp)
-target_link_libraries(BIBO PRIVATE
-	bibo_core
-	Freetype::Freetype)
+target_link_libraries(BIBO PRIVATE bibo_core)
 
 # Warnings of the code of the game and of the tests (not of the libraries, their headers are SYSTEM headers)
 function(bibo_enable_warnings target)
@@ -419,9 +430,15 @@ endif()
 
 # The game loads its assets relative to the working directory, so they are copied next to the executable. By a target of its
 # own that runs in every build: the POST_BUILD commands of BIBO only run when it is linked again, not when only a shader changed.
-# Of the Model folder only the scene, the bear and the credits are needed, the other files are the sources of the models (~100 MB).
-set(BIBO_ASSET_DIRS Font Icon Shader Texture UI)
-set(BIBO_MODEL_FILES Model/readme.txt Model/SnowTerrain/track1.dae Model/BearCub/BearCub.glb)
+# Of the Model and Texture folders only the files that the game loads (and the credits of the models) are needed, the other files
+# are the sources of the models (~100 MB) and textures that only the tests read.
+set(BIBO_ASSET_DIRS Font Icon Shader UI)
+set(BIBO_ASSET_FILES
+	Model/readme.txt
+	Model/SnowTerrain/track1.dae
+	Model/BearCub/BearCub.glb
+	Texture/wood16.jpg
+	Texture/wood16n.jpg)
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.26)
 	set(BIBO_COPY_DIRECTORY copy_directory_if_different)
 else()
@@ -433,13 +450,13 @@ foreach(asset_dir IN LISTS BIBO_ASSET_DIRS)
 		COMMAND ${CMAKE_COMMAND} -E ${BIBO_COPY_DIRECTORY}
 			${CMAKE_CURRENT_SOURCE_DIR}/${asset_dir} $<TARGET_FILE_DIR:BIBO>/${asset_dir})
 endforeach()
-foreach(model_file IN LISTS BIBO_MODEL_FILES)
-	cmake_path(GET model_file PARENT_PATH model_dir)
+foreach(asset_file IN LISTS BIBO_ASSET_FILES)
+	cmake_path(GET asset_file PARENT_PATH asset_dir)
 	list(APPEND BIBO_COPY_COMMANDS
-		COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:BIBO>/${model_dir}
+		COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:BIBO>/${asset_dir}
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
-			${CMAKE_CURRENT_SOURCE_DIR}/${model_file} $<TARGET_FILE_DIR:BIBO>/${model_dir})
-	install(FILES ${model_file} DESTINATION ${model_dir})
+			${CMAKE_CURRENT_SOURCE_DIR}/${asset_file} $<TARGET_FILE_DIR:BIBO>/${asset_dir})
+	install(FILES ${asset_file} DESTINATION ${asset_dir})
 endforeach()
 add_custom_target(bibo_assets ALL
 	${BIBO_COPY_COMMANDS}

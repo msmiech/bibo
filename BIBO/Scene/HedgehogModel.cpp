@@ -4,13 +4,15 @@
 #include <cmath>
 
 #include "../Resources/SkinnedModel.hpp"
+#include "../Util/Math.hpp"
 
 namespace bibo::scene {
 
+using math::kUp;
+using math::SmoothMin;
 using resources::SkinnedModel;
 
 namespace {
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
 // The body is a surface around this point: an egg with a pointed snout that
 // points forward and a bit down, flat underneath
 const glm::vec3 kCenter(0.0f, kHedgehogBodyHeight, -0.02f);
@@ -28,11 +30,6 @@ const glm::vec3 kSnoutColor(0.11f, 0.075f, 0.055f);
 const glm::vec3 kSkinColor(0.11f, 0.075f, 0.065f);  // bare feet
 const glm::vec3 kNoseColor(0.02f, 0.015f, 0.014f);
 const glm::vec3 kClawColor(0.08f, 0.065f, 0.05f);
-
-float SmoothMin(float a, float b, float k) {
-  float h = std::clamp(0.5f + 0.5f * (b - a) / k, 0.0f, 1.0f);
-  return glm::mix(b, a, h) - k * h * (1.0f - h);
-}
 
 /**
  * Distance of the surface of the body from its center in a direction

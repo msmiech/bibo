@@ -4,10 +4,9 @@
 
 #include <functional>
 #include <memory>
-#include <string>
-#include <vector>
 
 #include "../Util/Settings.hpp"
+#include "Hud.hpp"
 
 namespace bibo {
 namespace ui {
@@ -23,41 +22,6 @@ enum class MenuAction {
   kApplyDisplay,  // Settings menu: a new window mode or resolution was applied
   // Settings menu: closed, with Back or ESC, or together with all menus (Hide)
   kSettingsClosed
-};
-
-/**
- * What the HUD of the quests shows (see Menu::SetHud)
- */
-struct Hud {
-  bool visible = false;
-  // What the player can do here, e.g. "Talk to the beaver" with the key "E"
-  // (empty: nothing)
-  std::string prompt, prompt_key;
-  // A conversation: who talks (empty: no conversation), the text so far, the
-  // answers to choose from
-  std::string speaker, text;
-  bool can_continue = false;  // the page is complete, continue_key goes on
-  std::string continue_key;
-  std::vector<std::string> choices;
-  int selected_choice = 0;
-  // The countdown before a race: "3", "2", "1", "GO!" (empty: none)
-  std::string countdown;
-  // The race: its time, the checkpoints passed and the time limit
-  bool racing = false;
-  std::string race_time, checkpoints, time_limit;
-  // Fishing for Mishka: the time, the salmon eaten of all ("2/6") and the
-  // points
-  bool fishing = false;
-  std::string fishing_time, salmon, score;
-  // The goal of the quest that is on (e.g. "Explore the stone circle on the
-  // hill") and the way there ("120 m" with an arrow)
-  std::string objective, objective_detail;
-  // The result of the race or of fishing for a while after it ended (empty:
-  // none)
-  std::string banner, banner_detail;
-  bool banner_success = false;
-
-  bool operator==(const Hud&) const = default;
 };
 
 /**

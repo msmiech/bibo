@@ -1,14 +1,15 @@
 #include "RestingBear.hpp"
 
-#include <algorithm>
 #include <cmath>
-#include <glm/gtc/constants.hpp>
+
+#include "../Util/Math.hpp"
 
 namespace bibo::scene {
 
+using math::kPi;
+using math::kUp;
+
 namespace {
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
-const float kPi = glm::pi<float>();
 // At the start it lies down for this long (in steps), so that the game starts
 // with it lying
 const float kSettleTime = 1.0f, kSettleStep = 1.0f / 30.0f;

@@ -9,6 +9,7 @@
 #include "../Render/ShadowCascades.hpp"
 #include "../Resources/Shader.hpp"
 #include "../Scene/ViewFrustum.hpp"
+#include "InstancedMesh.hpp"
 #include "Vegetation.hpp"
 #include "VegetationMeshes.hpp"
 #include "WorldStreamer.hpp"
@@ -48,9 +49,6 @@ class VegetationRenderer {
    * closer to the camera
    */
   explicit VegetationRenderer(float detail);
-  ~VegetationRenderer();
-  VegetationRenderer(const VegetationRenderer&) = delete;
-  VegetationRenderer& operator=(const VegetationRenderer&) = delete;
 
   void Apply(const WorldStreamer::VegetationUpdate& update);
   /**
@@ -62,13 +60,8 @@ class VegetationRenderer {
   std::size_t GetInstanceCount() const;
 
  private:
-  struct GpuMesh {
-    GLuint vertex_array = 0, vertex_buffer = 0, index_buffer = 0;
-    GLsizei index_count = 0;
-    float radius = 0.0f;
-  };
   struct ModelData {
-    std::vector<GpuMesh> lods;
+    std::vector<InstancedMesh> lods;
     float lod_distances[2] = {1e9f, 1e9f};
     float max_distance = 100.0f;
     float shadow_distance = 0.0f;  // 0: no shadow
@@ -106,7 +99,7 @@ class VegetationRenderer {
   std::unique_ptr<Shader> depth_shader_;
   std::vector<ModelData> models_;
   std::unordered_map<ColumnKey, ColumnData, ColumnKeyHash> columns_;
-  GLuint instance_buffer_ = 0;
+  render::GlBuffer instance_buffer_;
   std::vector<std::vector<Instance>> sorted_;  // per model and level of detail
   // the instances that fade, per model and level of detail
   std::vector<std::vector<Instance>> sorted_dithered_;

@@ -5,8 +5,11 @@
 #include <random>
 
 #include "../Util/FramePool.hpp"
+#include "../Util/Math.hpp"
 
 namespace bibo::fur {
+
+using math::Random01;
 
 namespace {
 // Spring of the guide hairs (per fur length): a bit bouncy, so the fur keeps
@@ -28,10 +31,6 @@ const float kMaxStep = 1.0f / 120.0f;
 const float kMinLength = 0.005f;
 // Hairs per range of a thread (the bear has about 20000)
 const std::size_t kMinRange = 2048;
-
-float Random01(std::mt19937& generator) {
-  return static_cast<float>(generator() >> 8) * (1.0f / 16777216.0f);
-}
 }  // namespace
 
 void GuideHairs::Reset(const std::vector<glm::vec3>& positions) {

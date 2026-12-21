@@ -3,9 +3,12 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../Util/Math.hpp"
 #include "../World/Noise.hpp"
 
 namespace bibo::scene {
+
+using math::Flat;
 
 namespace {
 /**
@@ -22,8 +25,6 @@ const Spread kSpreads[Wildlife::kKindCount] = {
     {3, 1, 0.5f},   // badgers: one here and there
     {8, 3, 1.0f}};  // seagulls: in groups, the shore is narrow
 const std::uint32_t kSeed = 90210u;
-
-glm::vec2 Flat(glm::vec3 v) { return glm::vec2(v.x, v.z); }
 
 std::uint64_t CellKey(int x, int z) {
   return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32) |

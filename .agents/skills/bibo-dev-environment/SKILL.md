@@ -40,6 +40,8 @@ build/tests/bibo_tests "[rules]"                    # one Catch2 tag directly
 build/tests/bibo_tests "The world is streamed with the level of detail of the distance"   # one test case by its name
 ```
 
+* The first `ctest` after a build registers the tests: let it end (`ctest --test-dir build -N`) before starting several at
+  the same time, or tests go missing without an error.
 * `ctest -R <text>` matches the names of test cases, not of their `SECTION`s: to run a section, run its test case.
 * Where a test goes: `tests/unit` (logic only), `tests/assets` (reads the asset files), `tests/gl` (needs a window or an
   OpenGL context: `bibo::test::GlContext`, tagged `[gl]`).

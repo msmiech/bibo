@@ -7,17 +7,16 @@
 #include <numbers>
 #include <sstream>
 
+#include "../Util/Math.hpp"
+
 namespace bibo::audio {
 
+using math::kTau;
+using math::Smooth;
+
 namespace {
-const float kTau = 6.28318531f;
 const float kBeatsPerMinute = 136.0f;
 const int kBeatsPerBar = 4;
-
-float Smooth(float t) {
-  t = std::clamp(t, 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
-}
 
 /**
  * Fades out after the note is released (hold: how long the key is held,

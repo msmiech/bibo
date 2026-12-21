@@ -5,8 +5,6 @@
 
 #include <functional>
 #include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/type_ptr.hpp>
 #include <numbers>
 
 #include "ViewFrustum.hpp"
@@ -62,7 +60,6 @@ class Camera {
    */
   void Update(float time_delta);
   glm::vec3 GetPosition() const { return position_; }
-  glm::vec3 GetDirection() const { return direction_; }
 
   /**
    * Puts the camera somewhere and looks at the target (e.g. for screenshots of

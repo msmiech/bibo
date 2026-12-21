@@ -26,7 +26,7 @@ class HedgehogRenderer : public FurryRenderer {
   /**
    * @param count Number of hedgehogs
    */
-  explicit HedgehogRenderer(std::size_t count);
+  HedgehogRenderer(const FurShaders& shaders, std::size_t count);
 
   /**
    * Where a hedgehog is in this frame

@@ -80,7 +80,6 @@ class Hedgehog : public Animal {
    * On the ground under the middle of the hedgehog
    */
   glm::vec3 GetPosition() const { return position_; }
-  glm::vec2 GetHome() const { return home_; }
   /**
    * Its collision sphere (around the round body, without the spines)
    */
@@ -105,7 +104,6 @@ class Hedgehog : public Animal {
 
  private:
   void ChooseTarget();
-  float Uniform(float from, float to);
 
   glm::vec2 home_, start_heading_;
   Ground ground_;

@@ -19,21 +19,13 @@ bool IsSoftwareRenderer() {
   return false;
 }
 
-render::FullscreenTriangle::FullscreenTriangle() {
-  glGenVertexArrays(1, &vertex_array_);
-}
-
-render::FullscreenTriangle::~FullscreenTriangle() {
-  glDeleteVertexArrays(1, &vertex_array_);
-}
-
-void render::FullscreenTriangle::Draw() const {
+void FullscreenTriangle::Draw() const {
   glBindVertexArray(vertex_array_);
   glDrawArrays(GL_TRIANGLES, 0, 3);
   glBindVertexArray(0);
 }
 
-render::StateGuard::StateGuard() {
+StateGuard::StateGuard() {
   glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &framebuffer_);
   glGetIntegerv(GL_CURRENT_PROGRAM, &program_);
   glGetIntegerv(GL_VIEWPORT, viewport_);
@@ -45,7 +37,7 @@ render::StateGuard::StateGuard() {
   glGetBooleanv(GL_DEPTH_WRITEMASK, &depth_mask_);
 }
 
-render::StateGuard::~StateGuard() {
+StateGuard::~StateGuard() {
   glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(framebuffer_));
   glUseProgram(static_cast<GLuint>(program_));
   glViewport(viewport_[0], viewport_[1], viewport_[2], viewport_[3]);

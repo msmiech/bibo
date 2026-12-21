@@ -2,10 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/constants.hpp>
 
 #include "../Animation/Skeleton.hpp"
 #include "../Util/Input.hpp"
+#include "../Util/Math.hpp"
 
 namespace bibo::scene {
 
@@ -13,8 +13,9 @@ using glm::mat4;
 using glm::perspective;
 using glm::radians;
 using glm::vec3;
+using math::SmoothingFactor;
+using math::WrapAngle;
 
-using animation::SmoothingFactor;
 using glm::vec4;
 
 namespace {
@@ -43,12 +44,6 @@ const float kBaseAperture = 60.0f, kSpeedAperture = 6.0f;
 // it blends back to following
 const float kShotMoveHalfLife = 0.3f, kShotTurnHalfLife = 0.12f,
             kShotBlendTime = 0.8f;
-
-float WrapAngle(float angle) {
-  const float pi = glm::pi<float>();
-  angle = std::fmod(angle + pi, 2.0f * pi);
-  return angle < 0.0f ? angle + pi : angle - pi;
-}
 
 float YawOf(vec3 direction) { return std::atan2(direction.x, direction.z); }
 }  // namespace
@@ -228,7 +223,7 @@ void Camera::Follow(const FollowTarget& target, float time_delta) {
 
   PlaceAroundPivot(time_delta);
   if (shot_blend_ > 0.0f) {
-    float weight = shot_blend_ * shot_blend_ * (3.0f - 2.0f * shot_blend_);
+    float weight = math::Smooth(shot_blend_);
     position_ = mix(position_, shot_position_, weight);
     direction_ = normalize(mix(direction_, shot_direction_, weight));
     shot_blend_ = std::max(0.0f, shot_blend_ - time_delta / kShotBlendTime);

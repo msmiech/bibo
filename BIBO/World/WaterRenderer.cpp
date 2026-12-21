@@ -42,9 +42,7 @@ WaterRenderer::WaterRenderer(const OceanWaves& waves, bool low_detail)
     ring_count_ = ring.size();
     indices.insert(indices.end(), ring.begin(), ring.end());
   }
-  glGenVertexArrays(1, &vertex_array_);
   glBindVertexArray(vertex_array_);
-  glGenBuffers(1, &index_buffer_);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, index_buffer_);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER,
                static_cast<GLsizeiptr>(indices.size() * sizeof(std::uint32_t)),
@@ -69,16 +67,13 @@ WaterRenderer::WaterRenderer(const OceanWaves& waves, bool low_detail)
                OceanWaves::kCount, directions);
   glUniform4fv(shader_->GetUniformLocation("waveShapes"), OceanWaves::kCount,
                shapes);
-  glUniform1f(shader_->GetUniformLocation("choppiness"),
-              OceanWaves::kChoppiness);
+  shader_->Set("choppiness", OceanWaves::kChoppiness);
   float reach = kWaveReachPerCell * static_cast<float>(cells_);
-  glUniform2f(shader_->GetUniformLocation("geometryDetail"), reach,
-              2.0f * reach);
-  glUniform1i(shader_->GetUniformLocation("gridCells"), cells_);
-  glUniform1f(shader_->GetUniformLocation("extent"), kWaterExtent);
+  shader_->Set("geometryDetail", glm::vec2(reach, 2.0f * reach));
+  shader_->Set("gridCells", cells_);
+  shader_->Set("extent", kWaterExtent);
 
   // Calm water until there are ripples
-  glGenTextures(1, &ripple_texture_);
   glBindTexture(GL_TEXTURE_2D, ripple_texture_);
   const GLfloat calm = 0.0f;
   glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, 1, 1, 0, GL_RED, GL_FLOAT, &calm);
@@ -87,12 +82,6 @@ WaterRenderer::WaterRenderer(const OceanWaves& waves, bool low_detail)
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   glBindTexture(GL_TEXTURE_2D, 0);
-}
-
-WaterRenderer::~WaterRenderer() {
-  glDeleteTextures(1, &ripple_texture_);
-  glDeleteBuffers(1, &index_buffer_);
-  glDeleteVertexArrays(1, &vertex_array_);
 }
 
 void WaterRenderer::SetRipples(const WaterRipples& ripples) {
@@ -118,19 +107,15 @@ void WaterRenderer::SetRipples(const WaterRipples& ripples) {
 
 void WaterRenderer::Draw(bool transparent, glm::vec3 camera) {
   shader_->Enable();
-  glUniform1i(shader_->GetUniformLocation("transparent"), transparent);
-  glUniform3f(shader_->GetUniformLocation("rippleArea"), ripple_area_.x,
-              ripple_area_.y, ripple_area_.z);
+  shader_->Set("transparent", transparent);
+  shader_->Set("rippleArea", ripple_area_);
   glActiveTexture(GL_TEXTURE0 + render::texture_unit::kWaterRipples);
   glBindTexture(GL_TEXTURE_2D, ripple_texture_);
   glActiveTexture(GL_TEXTURE0);
-  GLboolean blend = glIsEnabled(GL_BLEND),
-            cull_face = glIsEnabled(GL_CULL_FACE);
-  if (transparent) {
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-  }
-  glDisable(GL_CULL_FACE);  // also seen from below (from under the water)
+  render::ScopedCapability blend(GL_BLEND, transparent);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  // Also seen from below (from under the water)
+  render::ScopedCapability cull_face(GL_CULL_FACE, false);
   glBindVertexArray(vertex_array_);
 
   // The levels around the camera, each with the hole where the one inside is
@@ -164,42 +149,31 @@ void WaterRenderer::Draw(bool transparent, glm::vec3 camera) {
   drawn_triangles_ += static_cast<std::size_t>(rim_vertices) - 2;
 
   glBindVertexArray(0);
-  blend ? glEnable(GL_BLEND) : glDisable(GL_BLEND);
-  cull_face ? glEnable(GL_CULL_FACE) : glDisable(GL_CULL_FACE);
 }
 
 SnowRenderer::SnowRenderer(int flakes)
     : shader_(std::make_unique<Shader>("Shader/snow.vert", "Shader/snow.frag")),
-      flakes_(flakes) {
-  glGenVertexArrays(1, &vertex_array_);
-}
-
-SnowRenderer::~SnowRenderer() { glDeleteVertexArrays(1, &vertex_array_); }
+      flakes_(flakes) {}
 
 void SnowRenderer::Draw(glm::vec2 wind_drift) {
   if (flakes_ <= 0) {
     return;
   }
   shader_->Enable();
-  glUniform3f(shader_->GetUniformLocation("boxSize"), kSnowBoxWidth,
-              kSnowBoxHeight, kSnowBoxWidth);
-  glUniform1f(shader_->GetUniformLocation("fallSpeed"), kSnowFallSpeed);
-  glUniform2f(shader_->GetUniformLocation("windDrift"), wind_drift.x,
-              wind_drift.y);
-  GLboolean blend = glIsEnabled(GL_BLEND),
-            cull_face = glIsEnabled(GL_CULL_FACE);
+  shader_->Set("boxSize",
+               glm::vec3(kSnowBoxWidth, kSnowBoxHeight, kSnowBoxWidth));
+  shader_->Set("fallSpeed", kSnowFallSpeed);
+  shader_->Set("windDrift", wind_drift);
+  render::ScopedCapability blend(GL_BLEND, true),
+      cull_face(GL_CULL_FACE, false);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   GLboolean depth_mask;
   glGetBooleanv(GL_DEPTH_WRITEMASK, &depth_mask);
-  glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-  glDisable(GL_CULL_FACE);
   glDepthMask(GL_FALSE);
   glBindVertexArray(vertex_array_);
   glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, flakes_);
   glBindVertexArray(0);
   glDepthMask(depth_mask);
-  blend ? glEnable(GL_BLEND) : glDisable(GL_BLEND);
-  cull_face ? glEnable(GL_CULL_FACE) : glDisable(GL_CULL_FACE);
 }
 
 }  // namespace bibo::world

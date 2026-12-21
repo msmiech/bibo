@@ -131,11 +131,6 @@ bool Input::KeyPressed(int key) {
   return pressed;
 }
 
-std::string Input::GetGamepadName() const {
-  const char* name = gamepad_ >= 0 ? glfwGetGamepadName(gamepad_) : nullptr;
-  return name ? name : "";
-}
-
 PlayerInput Input::ReadPlayerInput(float time_delta, const Settings& settings,
                                    bool free_camera) {
   PlayerInput result;

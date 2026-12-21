@@ -2,22 +2,24 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "../Animation/InverseKinematics.hpp"
+#include "../Util/Math.hpp"
 
 namespace bibo::scene {
 
 using animation::Pose;
-using animation::RotationBetween;
-using animation::SmoothingFactor;
 using animation::Transform;
+using math::kLeft;
+using math::kPi;
+using math::kUp;
+using math::RotationBetween;
+using math::Smooth;
+using math::SmoothingFactor;
+using math::Uniform;
 
 namespace {
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
-const glm::vec3 kLeft(1.0f, 0.0f, 0.0f);
-const float kPi = glm::pi<float>();
 // The front legs are straight in the bind pose, standing a bit lower bends them
 // slightly (near full extension a few centimeters already bend the elbows a
 // lot)
@@ -84,11 +86,6 @@ glm::quat BodyRotation(float pitch, float yaw, float roll) {
          glm::angleAxis(roll, glm::vec3(0.0f, 0.0f, 1.0f));
 }
 
-float Smooth(float t) {
-  t = std::clamp(t, 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
-}
-
 float Fract(float x) { return x - std::floor(x); }
 
 /**
@@ -101,11 +98,6 @@ glm::quat LimitAngle(const glm::quat& rotation, float max_angle) {
   }
   return glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), rotation,
                     max_angle / angle);
-}
-
-float Uniform(std::mt19937& random, float from, float to) {
-  return from +
-         (to - from) * static_cast<float>(random() >> 8) * (1.0f / 16777216.0f);
 }
 }  // namespace
 

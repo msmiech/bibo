@@ -105,10 +105,7 @@ World::World(const aiScene& track, glm::vec2 start, glm::vec2 start_direction,
 }
 
 World::~World() {
-  // The streamer first (its threads use the generator), then the textures
-  streamer_.reset();
-  glDeleteTextures(1, &world_map_);
-  glDeleteTextures(1, &ground_fog_top_);
+  streamer_.reset();  // first, its threads use the generator
 }
 
 void World::CreateWorldMap() {
@@ -173,7 +170,6 @@ void World::CreateWorldMap() {
                           generator_->GetSeaLevel(), texels[i].g > texels[i].r);
     fog_top[i] = GroundFog::Top(lowest[i], amount);
   }
-  glGenTextures(1, &ground_fog_top_);
   glBindTexture(GL_TEXTURE_2D, ground_fog_top_);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, size, size, 0, GL_RED, GL_FLOAT,
                fog_top.data());
@@ -182,7 +178,6 @@ void World::CreateWorldMap() {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
-  glGenTextures(1, &world_map_);
   glBindTexture(GL_TEXTURE_2D, world_map_);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, size, size, 0, GL_RGBA, GL_FLOAT,
                texels.data());
@@ -291,11 +286,9 @@ void World::DrawShadows(const render::ShadowCascade& cascade,
 void World::DrawOpaque(const scene::ViewFrustum& frustum, glm::vec3 camera,
                        bool culling) {
   BindTextures();
-  GLboolean cull_face = glIsEnabled(GL_CULL_FACE);
-  glEnable(GL_CULL_FACE);
+  render::ScopedCapability cull_face(GL_CULL_FACE, true);
   drawn_chunks_ = terrain_->Draw(culling ? &frustum : nullptr, time_, camera);
   drawn_instances_ = vegetation_->Draw(frustum, camera);
-  cull_face ? glEnable(GL_CULL_FACE) : glDisable(GL_CULL_FACE);
 }
 
 void World::DrawSky() { sky_->Draw(); }
@@ -321,7 +314,6 @@ World::Statistics World::GetStatistics() const {
   statistics.streaming = streamer_->GetStatistics();
   statistics.meshes = terrain_->GetChunkCount();
   statistics.drawn_chunks = drawn_chunks_;
-  statistics.drawn_triangles = terrain_->GetDrawnTriangles();
   statistics.water_triangles = water_->GetDrawnTriangles();
   statistics.drawn_instances = drawn_instances_;
   statistics.instances = vegetation_->GetInstanceCount();

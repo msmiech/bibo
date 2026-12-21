@@ -20,8 +20,8 @@ FurryRenderer::Bounds HedgehogBounds() {
 }
 }  // namespace
 
-HedgehogRenderer::HedgehogRenderer(std::size_t count)
-    : FurryRenderer(HedgehogModel::Build(), count, HedgehogStrands(),
+HedgehogRenderer::HedgehogRenderer(const FurShaders& shaders, std::size_t count)
+    : FurryRenderer(shaders, HedgehogModel::Build(), count, HedgehogStrands(),
                     HedgehogBounds()) {}
 
 void HedgehogRenderer::SetPose(std::size_t index, const glm::mat4& body,

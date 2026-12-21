@@ -14,13 +14,13 @@ build of a session.
 ## Layout
 | Path | Content |
 | --- | --- |
-| `BIBO/Main.cpp` | Window, game loop, game state (main menu, playing, paused), HUD text, F-keys, command line |
+| `BIBO/Main.cpp` | Window, game loop, game state (main menu, playing, paused), help and messages, F-keys, command line |
 | `BIBO/Scene/` | The scene of a frame, quests (`Quest`, `QuestDirector`, `RaceQuest`, `SalmonQuest`, `StonesQuest`, `Dialog`), the bear (`BearCharacter`, `BearRig`), the animals, the camera, their renderers |
 | `BIBO/World/` | The generated island: `WorldGenerator`, chunks and their meshes, streaming on worker threads (`WorldStreamer`, `WorkerPool`), vegetation, water, sky |
-| `BIBO/Render/` | Frame renderer: shadow cascades, HDR, bloom, exposure, the uniforms of a frame |
+| `BIBO/Render/` | Frame renderer: shadow cascades, HDR, bloom, exposure, the uniforms of a frame; text; owners of OpenGL objects (`GlObject`) and state (`ScopedCapability`) |
 | `BIBO/Physics/` | Wrapper around Jolt: bodies, ray and sphere casts, character controller, ragdoll |
 | `BIBO/Resources/` | Models and meshes (Assimp), shaders, textures |
-| `BIBO/Audio/`, `BIBO/UI/`, `BIBO/Util/` | Synthesized music and sounds; menus and HUD (RmlUi, documents in `UI/`); input, settings, display, demo scripts, frame recorder |
+| `BIBO/Audio/`, `BIBO/UI/`, `BIBO/Util/` | Synthesized music and sounds; menus and HUD (RmlUi, documents in `UI/`); shared math (`Math.hpp`), input, settings, display, demo scripts, frame recorder |
 | `Shader/`, `Model/`, `Texture/`, `Font/`, `UI/` | Assets, loaded relative to the working directory (the build copies them next to the executable) |
 | `tests/` | Catch2 tests: `unit` (logic only), `assets` (need the asset files), `gl` (need an OpenGL 4.3 context, skipped without one) |
 | `tools/` | Smoke test, gameplay recording, and the scripts that generate the bear model (Blender) and the icon |
@@ -64,7 +64,8 @@ Rules for agents (and everyone else):
 - **Dependencies are pinned** (URL and SHA-256 in `CMakeLists.txt`). Do not add or update a library, a GitHub Action or a
   hook version as a side effect of another task.
 - **Assets are binary and large.** Do not add, regenerate or re-export files in `Model/`, `Texture/`, `Font/` or
-  `Screenshots/` unless that is the task. The game only loads `Model/SnowTerrain/track1.dae` and `Model/BearCub/BearCub.glb`.
+  `Screenshots/` unless that is the task. The game only loads `Model/SnowTerrain/track1.dae`, `Model/BearCub/BearCub.glb`,
+  `Texture/wood16.jpg` and `Texture/wood16n.jpg`; a new asset goes into `BIBO_ASSET_FILES` in `CMakeLists.txt`.
 - **The words `Failed`, `Could not`, `ERROR`, `not complete` and `below 4.3` on the console mean an error:** the smoke
   test fails when the game prints them. Use `WARNING:` (and other words) for what the game can go on without.
 - **Workflows:** do not change their triggers, `permissions` or the release steps unless that is the task.

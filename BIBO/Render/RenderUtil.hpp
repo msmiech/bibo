@@ -2,6 +2,8 @@
 #define BIBO_RENDER_RENDERUTIL_HPP_
 #include <GL/glew.h>
 
+#include "GlObject.hpp"
+
 namespace bibo {
 namespace render {
 /**
@@ -42,15 +44,34 @@ bool IsSoftwareRenderer();
  */
 class FullscreenTriangle {
  public:
-  FullscreenTriangle();
-  ~FullscreenTriangle();
-  FullscreenTriangle(const FullscreenTriangle&) = delete;
-  FullscreenTriangle& operator=(const FullscreenTriangle&) = delete;
   void Draw() const;
 
  private:
   // the core profile needs one, even without attributes
-  GLuint vertex_array_ = 0;
+  GlVertexArray vertex_array_;
+};
+
+/**
+ * Switches a capability (e.g. GL_CULL_FACE) on or off until it goes out of
+ * scope, then back to what it was
+ */
+class ScopedCapability {
+ public:
+  ScopedCapability(GLenum capability, bool enabled)
+      : capability_(capability), before_(glIsEnabled(capability)) {
+    Switch(enabled);
+  }
+  ~ScopedCapability() { Switch(before_); }
+  ScopedCapability(const ScopedCapability&) = delete;
+  ScopedCapability& operator=(const ScopedCapability&) = delete;
+
+ private:
+  void Switch(bool enabled) {
+    enabled ? glEnable(capability_) : glDisable(capability_);
+  }
+
+  GLenum capability_;
+  bool before_;
 };
 
 /**

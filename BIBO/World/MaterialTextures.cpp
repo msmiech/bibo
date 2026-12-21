@@ -1,7 +1,6 @@
 #include "MaterialTextures.hpp"
 
 #include <cmath>
-#include <memory>
 
 #include "../Render/RenderUtil.hpp"
 #include "../Resources/Shader.hpp"
@@ -31,7 +30,7 @@ void SetSampling(GLenum target) {
 }
 }  // namespace
 
-MaterialTextures::MaterialTextures(int size) : size_(size) {
+MaterialTextures::MaterialTextures(int size) {
   render::StateGuard state;
   glDisable(GL_DEPTH_TEST);
   glDisable(GL_BLEND);
@@ -72,7 +71,7 @@ MaterialTextures::MaterialTextures(int size) : size_(size) {
     glDrawBuffers(2, both);
     glEnable(GL_FRAMEBUFFER_SRGB);
     generator.Enable();
-    glUniform1i(generator.GetUniformLocation("material"), layer);
+    generator.Set("material", layer);
     triangle.Draw();
     glDisable(GL_FRAMEBUFFER_SRGB);
 
@@ -82,8 +81,7 @@ MaterialTextures::MaterialTextures(int size) : size_(size) {
     glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, 0, 0);
     glDrawBuffers(1, both);
     normals.Enable();
-    glUniform1f(normals.GetUniformLocation("bumpStrength"),
-                kBumpStrength[layer]);
+    normals.Set("bumpStrength", kBumpStrength[layer]);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, height);
     triangle.Draw();

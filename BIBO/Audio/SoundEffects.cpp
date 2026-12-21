@@ -5,18 +5,17 @@
 #include <cstdint>
 #include <numbers>
 
+#include "../Util/Math.hpp"
+
 namespace bibo::audio {
 
+using math::kTau;
+using math::Smooth;
+
 namespace {
-const float kTau = 6.28318531f;
 const int kBeaverVariants = 8;
 const int kBearVariants = 6;
 const int kRaccoonVariants = 6;
-
-float Smooth(float t) {
-  t = std::clamp(t, 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
-}
 
 /**
  * Random numbers, the same every time

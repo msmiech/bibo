@@ -91,11 +91,6 @@ class Scene {
    */
   bool IsBearInWater() const;
   /**
-   * @return true while the bear tumbles after running into an obstacle or gets
-   * up again
-   */
-  bool IsBearKnockedDown() const { return GetBear().IsKnockedDown(); }
-  /**
    * @return Points of the salmon quest (the salmon the bear ate on it, none
    * outside of the quest)
    */

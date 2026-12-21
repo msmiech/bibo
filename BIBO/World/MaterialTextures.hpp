@@ -43,10 +43,8 @@ class MaterialTextures {
   void Bind() const;
   GLuint GetAlbedo() const { return albedo_; }
   GLuint GetNormal() const { return normal_; }
-  int GetSize() const { return size_; }
 
  private:
-  int size_;
   GLuint albedo_ = 0, normal_ = 0;
 };
 }  // namespace world

@@ -31,7 +31,6 @@ class StoneCircle : public TalkPartner {
    * The mark above it bobs up and down and turns
    */
   void Update(float time_delta) { time_ += time_delta; }
-  float GetRadius() const { return radius_; }
   /**
    * @return true if a point is in the circle (horizontally)
    */

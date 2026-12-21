@@ -17,10 +17,6 @@ namespace noise {
 std::uint32_t Hash(std::int32_t x, std::int32_t y, std::uint32_t seed);
 std::uint32_t Hash(std::int32_t x, std::int32_t y, std::int32_t z,
                    std::uint32_t seed);
-/**
- * @return A random number in [0, 1) for the values
- */
-float HashToUnit(std::uint32_t hash);
 
 /**
  * Gradient noise (Perlin), smooth, about -1 to 1, 0 at the integer lattice

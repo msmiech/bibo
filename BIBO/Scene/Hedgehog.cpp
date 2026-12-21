@@ -2,23 +2,24 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/constants.hpp>
 
+#include "../Util/Math.hpp"
 #include "../World/WorldGenerator.hpp"
 #include "HedgehogModel.hpp"
 
 namespace bibo::scene {
 
+using math::kPi;
+using math::kUp;
+using math::Uniform;
+using math::WrapAngle;
+
 namespace {
-const float kPi = glm::pi<float>();
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
 const float kTurnRate = 1.6f;  // radians per second
 const float kStrideLength =
     0.22f * Hedgehog::kScale;  // distance per step cycle
 const float kHopDuration = 0.45f;
 const float kHopHeight = 0.5f;
-
-float WrapAngle(float angle) { return std::remainder(angle, 2.0f * kPi); }
 }  // namespace
 
 Hedgehog::Ground Hedgehog::TrackFloor(const world::WorldGenerator& generator) {
@@ -44,11 +45,6 @@ Hedgehog::Hedgehog(glm::vec2 home, glm::vec2 start_direction,
   Reset();
 }
 
-float Hedgehog::Uniform(float from, float to) {
-  return from + (to - from) * static_cast<float>(random_() >> 8) *
-                    (1.0f / 16777216.0f);
-}
-
 void Hedgehog::Reset() {
   random_.seed(seed_);
   float height = 0.0f;
@@ -58,7 +54,7 @@ void Hedgehog::Reset() {
   target_ = home_;
   walking_ = scurrying_ = false;
   bear_ = glm::vec2(1e9f);
-  wait_time_ = Uniform(0.5f, 3.0f);
+  wait_time_ = Uniform(random_, 0.5f, 3.0f);
   gait_phase_ = stride_ = time_ = 0.0f;
   hop_time_ = -1.0f;
 }
@@ -76,8 +72,8 @@ void Hedgehog::Watch(glm::vec3 bear) {
 void Hedgehog::ChooseTarget() {
   // A spot near its home where it can walk, not right where it is
   for (int attempt = 0; attempt < 12; ++attempt) {
-    float angle = Uniform(0.0f, 2.0f * kPi);
-    float distance = kHomeRadius * std::sqrt(Uniform(0.0f, 1.0f));
+    float angle = Uniform(random_, 0.0f, 2.0f * kPi);
+    float distance = kHomeRadius * std::sqrt(Uniform(random_, 0.0f, 1.0f));
     glm::vec2 candidate =
         home_ + distance * glm::vec2(std::cos(angle), std::sin(angle));
     glm::vec2 here(position_.x, position_.z);
@@ -131,7 +127,7 @@ void Hedgehog::Update(float time_delta) {
     glm::vec2 to_target = target_ - here;
     if (glm::length(to_target) < 0.3f) {
       walking_ = scurrying_ = false;
-      wait_time_ = Uniform(1.5f, 4.5f);  // sniffs around
+      wait_time_ = Uniform(random_, 1.5f, 4.5f);  // sniffs around
     } else {
       // Turns towards the target, walks slower while it is not looking there
       float difference = WrapAngle(std::atan2(to_target.x, to_target.y) - yaw_);
@@ -158,7 +154,7 @@ void Hedgehog::Update(float time_delta) {
       } else {
         // e.g. the edge of the water: it looks for another way
         walking_ = scurrying_ = false;
-        wait_time_ = Uniform(0.5f, 1.5f);
+        wait_time_ = Uniform(random_, 0.5f, 1.5f);
       }
     }
   } else {

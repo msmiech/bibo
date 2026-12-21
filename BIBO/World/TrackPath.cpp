@@ -357,10 +357,15 @@ void TrackPath::AvoidWater(const TrackTerrain& terrain, float water_level,
       const Sample& sample = samples_[i];
       float offset = offsets[i] + shift[i];
       wet[i] = !DryTrail(terrain, water_level, sample, offset, kTrailHalfWidth);
+      if (!wet[i]) {
+        continue;
+      }
       for (float clearance : {trail_clearance, kTrailHalfWidth - 0.4f}) {
+        if (!std::isnan(dry_offset[i])) {
+          break;  // there is room for the larger clearance
+        }
         float best_distance = std::numeric_limits<float>::max();
         for (float candidate = -sample.floor_left + kTrailHalfWidth - 1.5f;
-             wet[i] && std::isnan(dry_offset[i]) &&
              candidate <= sample.floor_right - kTrailHalfWidth + 1.5f;
              candidate += 0.25f) {
           if (std::abs(candidate - offset) < best_distance &&

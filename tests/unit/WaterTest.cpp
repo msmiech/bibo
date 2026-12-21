@@ -294,6 +294,27 @@ TEST_CASE("Ripples spread on the water around the bear", "[water][ripples]") {
     CHECK(ripples.IsCalm());
     CHECK(Highest(ripples) == 0.0f);
   }
+
+  SECTION("The water gets calm after the bear swam, also in other directions") {
+    // The window follows the bear through its own ripples, they must not get
+    // stuck at the border of the window
+    for (vec2 direction : {vec2(1.0f, 0.0f), vec2(-1.0f, 0.0f),
+                           vec2(0.0f, 1.0f), vec2(0.0f, -1.0f)}) {
+      CAPTURE(direction);
+      vec2 bear(0.0f);
+      for (int i = 0; i < 20 * 60; ++i) {
+        bear += 2.0f * WaterRipples::kStep * direction;
+        if (i % 12 == 0) {
+          ripples.Disturb(bear, 0.5f, 0.1f);
+        }
+        ripples.Update(WaterRipples::kStep, bear);
+      }
+      CHECK_FALSE(ripples.IsCalm());
+      Run(ripples, 60.0f, bear);
+      CHECK(ripples.IsCalm());
+      CHECK(Highest(ripples) == 0.0f);
+    }
+  }
 }
 
 TEST_CASE("The shore throws the ripples back", "[water][ripples]") {

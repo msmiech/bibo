@@ -77,6 +77,15 @@ void WaterRipples::MoveWindow(glm::ivec2 origin) {
   if (!calm_) {
     move(height_, false);
     move(velocity_, false);
+    // Step does not compute the outermost cells: ripples that were moved there
+    // would stay forever and keep the water next to them moving
+    const std::size_t n = resolution_, last = n * (n - 1);
+    for (std::vector<float>* values : {&height_, &velocity_}) {
+      for (std::size_t i = 0; i < n; ++i) {
+        (*values)[i] = (*values)[last + i] = 0.0f;
+        (*values)[i * n] = (*values)[i * n + n - 1] = 0.0f;
+      }
+    }
     std::fill(moving_rows_.begin(), moving_rows_.end(), 1);
     ++version_;
   }

@@ -286,7 +286,7 @@ TEST_CASE(
     }
     return true;
   };
-  int wet = 0, around_pools = 0;
+  int wet = 0, around_pools = 0, swerves = 0, close_to_water = 0;
   bool in_pool = false, fills_floor = false;
   const std::vector<TrackPath::Sample>& samples = world.GetPath().GetSamples();
   for (const TrackPath::Sample& sample : samples) {
@@ -307,6 +307,17 @@ TEST_CASE(
         next = next || !dry(sample, lateral);
       }
       around_pools += next ? 1 : 0;  // the middle of the floor is wet
+      if (!dry(sample, 0.0f)) {
+        // How far it has to go to this side at least
+        float side = sample.trail_offset < 0.0f ? -1.0f : 1.0f, needed = 0.0f;
+        while (needed < std::abs(sample.trail_offset) &&
+               !dry(sample, side * needed)) {
+          needed += 0.25f;
+        }
+        ++swerves;
+        close_to_water +=
+            std::abs(sample.trail_offset) - needed < 0.75f ? 1 : 0;
+      }
       continue;
     }
     ++wet;
@@ -321,6 +332,12 @@ TEST_CASE(
   }
   CHECK(wet > 0);  // the race jumps over pools
   CHECK(around_pools > 10);
+  // It takes the closest dry place, not one at the edge of the floor (a few
+  // samples before a pool are further out, the trail swerves in a curve)
+  CAPTURE(swerves, close_to_water);
+  CHECK(swerves > 10);
+  CHECK(static_cast<float>(close_to_water) >
+        0.8f * static_cast<float>(swerves));
 }
 
 TEST_CASE(

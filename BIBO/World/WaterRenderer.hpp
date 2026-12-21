@@ -71,7 +71,11 @@ class SnowRenderer {
   SnowRenderer(const SnowRenderer&) = delete;
   SnowRenderer& operator=(const SnowRenderer&) = delete;
 
-  void Draw();
+  /**
+   * @param wind_drift How far the wind has blown since the start
+   * (Wind::GetDrift)
+   */
+  void Draw(glm::vec2 wind_drift);
 
  private:
   std::unique_ptr<Shader> shader_;

@@ -397,6 +397,15 @@ int SoundEffectVariants(SoundEffect effect) {
   }
 }
 
+int VariantPicker::Next() {
+  if (variants_ > 1) {
+    // 1 to variants - 1 further than the last one
+    last_ =
+        (last_ + 1 + static_cast<int>(random_() % (variants_ - 1))) % variants_;
+  }
+  return last_;
+}
+
 std::vector<float> SynthesizeSoundEffect(SoundEffect effect, int variant,
                                          int sample_rate) {
   switch (effect) {

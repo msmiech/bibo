@@ -20,8 +20,9 @@ enum class MenuAction {
   // Settings menu: a graphics setting was changed (they are applied
   // immediately)
   kGraphicsChanged,
-  kApplyDisplay,   // Settings menu: a new window mode or resolution was applied
-  kSettingsClosed  // Settings menu: closed with Back or ESC
+  kApplyDisplay,  // Settings menu: a new window mode or resolution was applied
+  // Settings menu: closed, with Back or ESC, or together with all menus (Hide)
+  kSettingsClosed
 };
 
 /**
@@ -80,6 +81,10 @@ class Menu {
 
   void ShowMainMenu();
   void ShowPauseMenu();
+  /**
+   * Closes the visible menu, also the settings menu (the next Update() reports
+   * kSettingsClosed then)
+   */
   void Hide();
   /**
    * Updates the HUD (it is only drawn when it changed)

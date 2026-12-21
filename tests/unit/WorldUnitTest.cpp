@@ -17,11 +17,13 @@
 #include "Resources/Shader.hpp"
 #include "TestSupport.hpp"
 #include "World/Noise.hpp"
+#include "World/Wind.hpp"
 #include "World/WorkerPool.hpp"
 #include "World/WorldStreamer.hpp"
 
 namespace noise = bibo::world::noise;
 using bibo::world::Box;
+using bibo::world::Wind;
 using bibo::world::WorkerPool;
 using glm::vec2;
 using glm::vec3;
@@ -224,6 +226,32 @@ TEST_CASE("Every shadow cascade covers its slice of the view frustum",
       }
     }
   }
+}
+
+TEST_CASE(
+    "The wind carries the snow at its own speed, however long the game runs",
+    "[world][wind]") {
+  const vec2 direction = glm::normalize(vec2(0.8f, 0.6f));
+  const float strength = 1.5f, step = 1.0f / 30.0f;
+  Wind wind(direction, strength);
+  CHECK(wind.GetDrift() == vec2(0.0f));
+
+  float slowest = 1e9f, fastest = -1e9f, weakest = 1e9f, strongest = -1e9f;
+  for (int i = 0; i < 3600 * 30; ++i) {  // an hour
+    vec2 before = wind.GetDrift();
+    wind.Update(step);
+    float speed = glm::dot(wind.GetDrift() - before, direction) / step;
+    slowest = std::min(slowest, speed);
+    fastest = std::max(fastest, speed);
+    weakest = std::min(weakest, wind.GetStrength());
+    strongest = std::max(strongest, wind.GetStrength());
+  }
+  CAPTURE(slowest, fastest, weakest, strongest);
+  // It blows in gusts, but always forward
+  CHECK(weakest > 0.0f);
+  CHECK(strongest > 2.0f * weakest);
+  CHECK(slowest > weakest - 0.05f);
+  CHECK(fastest < strongest + 0.05f);
 }
 
 TEST_CASE("Shader files include other shader files", "[shader]") {

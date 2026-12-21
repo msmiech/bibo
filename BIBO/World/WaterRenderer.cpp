@@ -176,7 +176,7 @@ SnowRenderer::SnowRenderer(int flakes)
 
 SnowRenderer::~SnowRenderer() { glDeleteVertexArrays(1, &vertex_array_); }
 
-void SnowRenderer::Draw() {
+void SnowRenderer::Draw(glm::vec2 wind_drift) {
   if (flakes_ <= 0) {
     return;
   }
@@ -184,6 +184,8 @@ void SnowRenderer::Draw() {
   glUniform3f(shader_->GetUniformLocation("boxSize"), kSnowBoxWidth,
               kSnowBoxHeight, kSnowBoxWidth);
   glUniform1f(shader_->GetUniformLocation("fallSpeed"), kSnowFallSpeed);
+  glUniform2f(shader_->GetUniformLocation("windDrift"), wind_drift.x,
+              wind_drift.y);
   GLboolean blend = glIsEnabled(GL_BLEND),
             cull_face = glIsEnabled(GL_CULL_FACE);
   GLboolean depth_mask;

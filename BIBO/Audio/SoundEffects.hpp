@@ -1,5 +1,6 @@
 #ifndef BIBO_AUDIO_SOUNDEFFECTS_HPP_
 #define BIBO_AUDIO_SOUNDEFFECTS_HPP_
+#include <random>
 #include <vector>
 
 namespace bibo {
@@ -32,6 +33,26 @@ constexpr int kSoundEffectCount = static_cast<int>(SoundEffect::kCount);
  * does not always make the same sound)
  */
 int SoundEffectVariants(SoundEffect effect);
+
+/**
+ * Chooses the versions of a sound that is played again and again (the voice of
+ * an animal) at random: all of them, never the same one twice in a row
+ */
+class VariantPicker {
+ public:
+  explicit VariantPicker(SoundEffect effect)
+      : variants_(SoundEffectVariants(effect)) {}
+  /**
+   * @return 0 to SoundEffectVariants - 1
+   */
+  int Next();
+
+ private:
+  int variants_;
+  int last_ = 0;
+  std::minstd_rand random_;  // the same sounds in every game
+};
+
 /**
  * Synthesizes a sound (no sound files), the same every time
  * @param variant 0 to SoundEffectVariants - 1

@@ -15,6 +15,7 @@
 #include "GroundFog.hpp"
 #include "WaterRipples.hpp"
 #include "WaterWaves.hpp"
+#include "Wind.hpp"
 #include "WorldGenerator.hpp"
 #include "WorldStreamer.hpp"
 
@@ -181,6 +182,7 @@ class World {
   Atmosphere atmosphere_;
   FoliageInteraction foliage_;
   GroundFog ground_fog_;
+  Wind wind_;
   // The swell of the sea, where it reaches, and the ripples around the bear
   OceanWaves waves_;
   WaterMap water_map_;

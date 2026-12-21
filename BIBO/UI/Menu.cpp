@@ -429,7 +429,13 @@ bool Menu::HasHud() const {
   return impl_->hud_document != nullptr && impl_->hud_model;
 }
 
-void Menu::Hide() { impl_->Show(nullptr); }
+void Menu::Hide() {
+  // The Start button of a gamepad closes all menus at once
+  if (impl_->visible_menu && impl_->visible_menu == impl_->settings_menu) {
+    impl_->pending_actions.push_back(MenuAction::kSettingsClosed);
+  }
+  impl_->Show(nullptr);
+}
 
 bool Menu::Back() { return impl_->Back(); }
 

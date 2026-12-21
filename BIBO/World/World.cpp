@@ -59,6 +59,7 @@ World::World(const aiScene& track, glm::vec2 start, glm::vec2 start_direction,
              const std::vector<KeepClear>& keep_clear,
              physics::PhysicsWorld* physics_world)
     : atmosphere_(Atmosphere::PolarDay()),
+      wind_(atmosphere_.wind_direction, atmosphere_.wind_strength),
       waves_(atmosphere_.wind_direction),
       low_detail_(render::IsSoftwareRenderer()) {
   std::vector<glm::vec3> vertices;
@@ -195,6 +196,7 @@ void World::CreateWorldMap() {
 void World::Update(float time_delta, glm::vec3 camera, glm::vec3 bear,
                    const std::vector<FoliageInteraction::Body>& bodies) {
   time_ += time_delta;
+  wind_.Update(time_delta);
   foliage_.Update(time_delta, bodies, camera);
   ground_fog_.Update(time_delta, bodies, bear);
   ripples_->Update(time_delta, glm::vec2(bear.x, bear.z));
@@ -251,11 +253,7 @@ void World::FillFrameUniforms(render::FrameUniforms& uniforms) const {
   uniforms.fog_density =
       glm::vec4(atmosphere_.fog_density, atmosphere_.fog_falloff,
                 generator_->GetSeaLevel(), atmosphere_.fog_maximum);
-  // The wind blows in gusts
-  float gusts =
-      0.75f + 0.25f * std::sin(time_ * 0.13f) + 0.1f * std::sin(time_ * 0.71f);
-  uniforms.wind = glm::vec4(atmosphere_.wind_direction,
-                            atmosphere_.wind_strength * gusts, 0.0f);
+  uniforms.wind = glm::vec4(wind_.GetDirection(), wind_.GetStrength(), 0.0f);
   foliage_.FillFrameUniforms(uniforms);
   ground_fog_.FillFrameUniforms(uniforms);
   uniforms.world_map =
@@ -306,7 +304,7 @@ void World::DrawTransparent(bool transparency, glm::vec3 camera) {
   BindTextures();
   water_->SetRipples(*ripples_);
   water_->Draw(transparency, camera);
-  snow_->Draw();
+  snow_->Draw(wind_.GetDrift());
 }
 
 void World::SetDetail(int level) {

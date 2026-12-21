@@ -9,6 +9,7 @@
 
 uniform vec3 boxSize;
 uniform float fallSpeed;
+uniform vec2 windDrift; //how far the wind has blown since the start (the gusts change its speed, so it is not wind * time)
 layout(binding = 6) uniform sampler2D worldMap; //g: top of a cave roof
 
 out vec2 corner;
@@ -20,9 +21,9 @@ void main()
 	float id = float(gl_InstanceID);
 	vec3 seed = vec3(hash11(id * 1.317 + 0.1), hash11(id * 7.171 + 0.3), hash11(id * 3.733 + 0.7));
 	float time = frameTime();
-	vec3 wind = vec3(frame.wind.x, 0.0, frame.wind.y) * frame.wind.z * 0.7;
+	vec3 drift = vec3(windDrift.x, 0.0, windDrift.y) * 0.7;
 	float speed = fallSpeed * mix(0.7, 1.3, hash11(id * 9.13));
-	vec3 position = seed * boxSize + wind * time - vec3(0.0, speed * time, 0.0);
+	vec3 position = seed * boxSize + drift - vec3(0.0, speed * time, 0.0);
 	//Flakes tumble a bit
 	float phase = hash11(id * 4.91) * 6.2831853;
 	position += vec3(sin(time * 1.1 + phase), 0.0, cos(time * 0.9 + phase * 1.3)) * 0.35;

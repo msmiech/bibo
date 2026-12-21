@@ -359,6 +359,7 @@ add_library(bibo_core STATIC
 	BIBO/World/WaterRipples.hpp
 	BIBO/World/WaterWaves.cpp
 	BIBO/World/WaterWaves.hpp
+	BIBO/World/Wind.hpp
 	BIBO/World/WorkerPool.cpp
 	BIBO/World/WorkerPool.hpp
 	BIBO/World/World.cpp
@@ -416,7 +417,8 @@ if(MSVC)
 	set_property(TARGET BIBO PROPERTY VS_DEBUGGER_WORKING_DIRECTORY $<TARGET_FILE_DIR:BIBO>)
 endif()
 
-# The game loads its assets relative to the working directory, so they are copied next to the executable.
+# The game loads its assets relative to the working directory, so they are copied next to the executable. By a target of its
+# own that runs in every build: the POST_BUILD commands of BIBO only run when it is linked again, not when only a shader changed.
 # Of the Model folder only the scene, the bear and the credits are needed, the other files are the sources of the models (~100 MB).
 set(BIBO_ASSET_DIRS Font Icon Shader Texture UI)
 set(BIBO_MODEL_FILES Model/readme.txt Model/SnowTerrain/track1.dae Model/BearCub/BearCub.glb)
@@ -425,23 +427,25 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.26)
 else()
 	set(BIBO_COPY_DIRECTORY copy_directory)
 endif()
+set(BIBO_COPY_COMMANDS)
 foreach(asset_dir IN LISTS BIBO_ASSET_DIRS)
-	add_custom_command(TARGET BIBO POST_BUILD
+	list(APPEND BIBO_COPY_COMMANDS
 		COMMAND ${CMAKE_COMMAND} -E ${BIBO_COPY_DIRECTORY}
-			${CMAKE_CURRENT_SOURCE_DIR}/${asset_dir} $<TARGET_FILE_DIR:BIBO>/${asset_dir}
-		COMMENT "Copying ${asset_dir}/ next to the executable"
-		VERBATIM)
+			${CMAKE_CURRENT_SOURCE_DIR}/${asset_dir} $<TARGET_FILE_DIR:BIBO>/${asset_dir})
 endforeach()
 foreach(model_file IN LISTS BIBO_MODEL_FILES)
 	cmake_path(GET model_file PARENT_PATH model_dir)
-	add_custom_command(TARGET BIBO POST_BUILD
+	list(APPEND BIBO_COPY_COMMANDS
 		COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:BIBO>/${model_dir}
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
-			${CMAKE_CURRENT_SOURCE_DIR}/${model_file} $<TARGET_FILE_DIR:BIBO>/${model_dir}
-		COMMENT "Copying ${model_file} next to the executable"
-		VERBATIM)
+			${CMAKE_CURRENT_SOURCE_DIR}/${model_file} $<TARGET_FILE_DIR:BIBO>/${model_dir})
 	install(FILES ${model_file} DESTINATION ${model_dir})
 endforeach()
+add_custom_target(bibo_assets ALL
+	${BIBO_COPY_COMMANDS}
+	COMMENT "Copying the changed assets next to the executable"
+	VERBATIM)
+add_dependencies(BIBO bibo_assets)
 
 install(TARGETS BIBO RUNTIME DESTINATION .)
 install(DIRECTORY ${BIBO_ASSET_DIRS} DESTINATION .)

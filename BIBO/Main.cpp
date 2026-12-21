@@ -86,6 +86,7 @@ void ResizeScreenBuffers();
 render::RenderSettings CurrentRenderSettings();
 void ApplyGraphicsSettings();
 bool PauseGame();
+void PauseUnattendedGame();
 void ResumeGame();
 void RestartGame();
 void PlaySounds(const vector<SceneEvent>& events);
@@ -136,10 +137,10 @@ unique_ptr<Scene> game_scene;
 // The music and the sounds (not while recording: the game runs faster or slower
 // than real time then)
 unique_ptr<audio::MusicPlayer> music;
-// the beaver does not make the same sound twice in a row
-unsigned int beaver_sound = 0;
-unsigned int bear_sound = 0;     // neither does Mishka
-unsigned int raccoon_sound = 0;  // nor the raccoons
+// The voices of the animals never repeat a sound right away
+audio::VariantPicker beaver_voice(audio::SoundEffect::kBeaver);
+audio::VariantPicker bear_voice(audio::SoundEffect::kBear);  // Mishka
+audio::VariantPicker raccoon_voice(audio::SoundEffect::kRaccoon);
 // Shadow maps, HDR image, bloom, auto exposure and tone mapping
 unique_ptr<render::Renderer> renderer;
 
@@ -655,11 +656,20 @@ void FramebufferSizeCallback(GLFWwindow* window, int width, int height) {
   }
 }
 
-void WindowFocusCallback(GLFWwindow* window, int focused) {
-  // e.g. when switching to another window with Alt+Tab (without menus the game
-  // keeps running, a demo does not need the keyboard)
-  if (!focused && game_state == kPlaying && !demo_script) {
+/**
+ * Pauses the game when the player cannot control it any more. Without menus it
+ * keeps running, and a demo needs neither the keyboard nor a gamepad.
+ */
+void PauseUnattendedGame() {
+  if (game_state == kPlaying && menu && !demo_script) {
     PauseGame();
+  }
+}
+
+void WindowFocusCallback(GLFWwindow* window, int focused) {
+  // e.g. when switching to another window with Alt+Tab
+  if (!focused) {
+    PauseUnattendedGame();
   }
 }
 
@@ -790,6 +800,10 @@ void GameLoop() {
 
     glfwSwapBuffers(window);
   }
+
+  // The window was closed: saves the settings if their menu was still open
+  menu->Hide();
+  menu->Update();
 }
 
 // The keys of the demo script are pressed as on the keyboard, for the menus and
@@ -825,9 +839,7 @@ void PlaySound(RaceQuest::Event event) {
     case RaceQuest::Event::kBeaverSound:
       // The beaver chatters while its words appear (it does not speak), never
       // the same sound twice in a row
-      beaver_sound += 1 + (beaver_sound * 7u + 3u) % 3u;
-      music->Play(audio::SoundEffect::kBeaver, static_cast<int>(beaver_sound),
-                  0.85f);
+      music->Play(audio::SoundEffect::kBeaver, beaver_voice.Next(), 0.85f);
       break;
     case RaceQuest::Event::kCountdownTick:
       music->Play(audio::SoundEffect::kCountdown);
@@ -855,11 +867,7 @@ void PlaySound(SalmonQuest::Event event) {
     case SalmonQuest::Event::kBearSound:
       // Mishka grumbles while its words appear, never the same sound twice in
       // a row
-      bear_sound += 1 + (bear_sound * 5u + 1u) % 3u;
-      music->Play(audio::SoundEffect::kBear,
-                  static_cast<int>(bear_sound % audio::SoundEffectVariants(
-                                                    audio::SoundEffect::kBear)),
-                  0.9f);
+      music->Play(audio::SoundEffect::kBear, bear_voice.Next(), 0.9f);
       break;
     case SalmonQuest::Event::kEaten:
       music->Play(audio::SoundEffect::kCheckpoint, 0, 0.7f);
@@ -911,12 +919,7 @@ void PlaySounds(const vector<SceneEvent>& events) {
   // Chonk chitters while its words appear, the raccoons that cheer when they
   // hop
   for (int i = 0; i < std::min(chatters, 2); ++i) {
-    raccoon_sound += 1 + (raccoon_sound * 3u + 2u) % 3u;
-    music->Play(
-        audio::SoundEffect::kRaccoon,
-        static_cast<int>(raccoon_sound % audio::SoundEffectVariants(
-                                             audio::SoundEffect::kRaccoon)),
-        0.7f);
+    music->Play(audio::SoundEffect::kRaccoon, raccoon_voice.Next(), 0.7f);
   }
   if (splash) {
     music->Play(audio::SoundEffect::kSplash, 0, 0.8f);
@@ -1124,9 +1127,7 @@ void JoystickCallback(int joystick, int event) {
   } else if (event == GLFW_DISCONNECTED) {
     last_message = "Gamepad disconnected";
     message_time_left = 4;
-    if (game_state == kPlaying && menu) {
-      PauseGame();  // e.g. the battery is empty
-    }
+    PauseUnattendedGame();  // e.g. the battery is empty
   }
 }
 

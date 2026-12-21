@@ -122,7 +122,8 @@ TEST_CASE("The main shader has the inputs the game sets", "[gl][shader]") {
 }
 
 TEST_CASE(
-    "The vegetation and terrain shaders have the inputs their renderers set",
+    "The vegetation, snow and terrain shaders have the inputs their renderers "
+    "set",
     "[gl][shader]") {
   GlContext gl;
   SECTION(
@@ -140,6 +141,14 @@ TEST_CASE(
     bibo::Shader depth(AssetPath("Shader/vegetation_depth.vert").string(),
                        AssetPath("Shader/depth_shader.frag").string());
     CHECK(depth.GetUniformLocation("interaction") != -1);
+  }
+
+  SECTION("The wind carries the snow (SnowRenderer::Draw)") {
+    bibo::Shader snow(AssetPath("Shader/snow.vert").string(),
+                      AssetPath("Shader/snow.frag").string());
+    CHECK(snow.GetUniformLocation("boxSize") != -1);
+    CHECK(snow.GetUniformLocation("fallSpeed") != -1);
+    CHECK(snow.GetUniformLocation("windDrift") != -1);
   }
 
   SECTION(

@@ -3,6 +3,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
 #include <string>
+#include <vector>
 
 #include "Audio/Music.hpp"
 #include "Audio/SoundEffects.hpp"
@@ -13,6 +14,7 @@ using bibo::audio::kSoundEffectCount;
 using bibo::audio::NoteFrequency;
 using bibo::audio::ParseMelody;
 using bibo::audio::SoundEffect;
+using bibo::audio::VariantPicker;
 
 using bibo::audio::Note;
 using bibo::audio::Song;
@@ -132,6 +134,38 @@ TEST_CASE(
       CHECK(std::abs(samples.back()) < 0.05f);
     }
   }
+}
+
+TEST_CASE(
+    "The animals use all versions of their voice, never the same one twice in "
+    "a "
+    "row",
+    "[audio]") {
+  for (SoundEffect effect :
+       {SoundEffect::kBeaver, SoundEffect::kBear, SoundEffect::kRaccoon}) {
+    CAPTURE(static_cast<int>(effect));
+    const int variants = SoundEffectVariants(effect);
+    REQUIRE(variants > 2);
+    VariantPicker picker(effect);
+    std::vector<int> played(variants, 0);
+    int last = -1;
+    for (int i = 0; i < 100 * variants; ++i) {
+      int variant = picker.Next();
+      REQUIRE(variant >= 0);
+      REQUIRE(variant < variants);
+      REQUIRE(variant != last);
+      ++played[variant];
+      last = variant;
+    }
+    // About equally often
+    CHECK(*std::ranges::min_element(played) > 50);
+    CHECK(*std::ranges::max_element(played) < 200);
+  }
+
+  // A sound with one version is always the same
+  VariantPicker splash(SoundEffect::kSplash);
+  CHECK(splash.Next() == 0);
+  CHECK(splash.Next() == 0);
 }
 
 TEST_CASE(

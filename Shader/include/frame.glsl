@@ -14,7 +14,7 @@ layout(std140, binding = 0) uniform Frame
 	vec4 sunDirectionShadows; //xyz: towards the sun, w: 1 if shadows are enabled
 	vec4 sunColorNormalMapping; //rgb: radiance of the sun, w: 1 if normal mapping is enabled
 	vec4 skyAmbientSnow; //rgb: average light from the sky, w: how much snow lies on things (0 to 1)
-	vec4 groundAmbient; //rgb: average light from below, w: aurora intensity
+	vec4 groundAmbient; //rgb: sunlight scattered back by the surroundings, w: aurora intensity
 	vec4 fogDensity; //x: density, y: height falloff, z: height where the density is x, w: maximum opacity
 	vec4 wind; //xy: direction, z: strength, w: number of foliage interactors
 	vec4 viewport; //width, height, 1 / width, 1 / height

@@ -17,8 +17,8 @@ namespace render {
  * Graphics options of a frame (the settings of the game)
  */
 struct RenderSettings {
-  bool hdr = true;  // tone mapping and auto exposure
-  bool bloom = true;
+  bool hdr = true;    // tone mapping, color grading and auto exposure
+  bool bloom = true;  // and the shafts of sunlight
   bool shadows = true;
   bool normal_mapping = true;
   bool transparency = true;
@@ -75,8 +75,8 @@ class RenderableScene {
 /**
  * Renders a frame: the cascaded shadow maps of the sun, the scene into an HDR
  * image, the ground fog through its depth (at half the resolution), then the
- * bloom, the auto exposure (eye adaptation) and the tone mapping into the
- * window
+ * shafts of sunlight, the bloom, the auto exposure (eye adaptation), the color
+ * grading and the tone mapping into the window
  */
 class Renderer {
  public:
@@ -99,19 +99,32 @@ class Renderer {
  private:
   void CreateTargets();
   void RenderShadows(RenderableScene& scene);
-  void PostProcess(const RenderSettings& settings, float time_delta);
+  void AdaptExposure(float time_delta);
   void RenderGroundFog();
+  /**
+   * The bright parts of the exposed image, blurred with every level of the
+   * bloom
+   */
+  void RenderBloom();
+  /**
+   * The shafts of sunlight between the trees
+   * @return How strong they are: they fade out when the sun leaves the image, 0
+   * if there are none (nothing is rendered then)
+   */
+  float RenderSunShafts(const glm::mat4& view_projection, glm::vec3 to_sun);
 
   int width_, height_;
   int shadow_size_;
   int ground_fog_steps_;
+  int sun_shaft_steps_;
   FrameUniformBuffer frame_uniforms_;
   std::vector<ShadowCascade> cascades_;
   FullscreenTriangle triangle_;
 
-  std::unique_ptr<Shader> bright_pass_shader_, blur_shader_, luminance_shader_,
-      exposure_shader_, composite_shader_, ground_fog_shader_,
-      ground_fog_blur_shader_, ground_fog_composite_shader_;
+  std::unique_ptr<Shader> bright_pass_shader_, bloom_downsample_shader_,
+      tent_blur_shader_, luminance_shader_, exposure_shader_, composite_shader_,
+      ground_fog_shader_, ground_fog_blur_shader_, ground_fog_composite_shader_,
+      sun_shafts_shader_;
   GlTexture shadow_maps_;
   GlFramebuffer shadow_framebuffer_;
   // The depth is a texture, the ground fog reads it
@@ -124,8 +137,17 @@ class Renderer {
   // The ground fog at half the resolution, and the same blurred along one axis
   GlFramebuffer ground_fog_framebuffers_[2];
   GlTexture ground_fog_textures_[2];
-  GlFramebuffer bloom_framebuffers_[2];
-  GlTexture bloom_textures_[2];
+  // The bloom, every level half as large as the one before (the first one is
+  // half the size of the image)
+  struct BloomLevel {
+    GlTexture texture;
+    GlFramebuffer framebuffer;
+    int width = 1, height = 1;
+  };
+  std::vector<BloomLevel> bloom_levels_;
+  // The shafts of sunlight at half the resolution: dithered, then smoothed
+  GlFramebuffer sun_shaft_framebuffers_[2];
+  GlTexture sun_shaft_textures_[2];
   GlFramebuffer luminance_framebuffer_;
   GlTexture luminance_texture_;
   GlFramebuffer exposure_framebuffers_[2];

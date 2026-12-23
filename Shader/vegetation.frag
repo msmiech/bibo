@@ -91,8 +91,10 @@ void main()
 		float layer = material == NEEDLES ? LAYER_NEEDLES : LAYER_LEAVES;
 		vec4 leaf = texture(materialAlbedo, vec3(textureCoordinates, layer));
 		//Every tree a slightly different green
-		vec3 hue = mix(vec3(0.92, 1.0, 0.88), vec3(1.08, 1.0, 1.1), 0.5 + 0.5 * tint);
-		albedo = leaf.rgb * vertexColor * hue * 4.5;
+		vec3 hue = mix(vec3(1.0, 1.0, 0.92), vec3(1.3, 1.0, 0.85), 0.5 + 0.5 * tint);
+		albedo = leaf.rgb * vertexColor * hue * (material == NEEDLES ? 6.0 : 4.5);
+		//Less vivid than the texture: a muted, slightly bluish green
+		albedo = mix(vec3(dot(albedo, vec3(0.2126, 0.7152, 0.0722))), albedo, 0.78);
 		specular = 0.25;
 		//Needles and leaves scatter the light, they reflect the sky only a little
 		roughness = max(leaf.a, 0.82);

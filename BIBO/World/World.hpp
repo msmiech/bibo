@@ -33,8 +33,8 @@ class SnowRenderer;
 class GroundFogRenderer;
 
 /**
- * Sun, sky and weather of the island: a bright polar day with a low sun, polar
- * lights and a bit of snow
+ * Sun, sky and weather of the island: the golden light of a low polar sun,
+ * polar lights and a bit of snow
  */
 struct Atmosphere {
   glm::vec3 to_sun;     // direction towards the sun
@@ -53,7 +53,7 @@ struct Atmosphere {
    * @param elevation Of the sun above the horizon (degrees)
    * @param azimuth Of the sun, from +z towards +x (degrees)
    */
-  static Atmosphere PolarDay(float elevation = 27.0f, float azimuth = 40.0f);
+  static Atmosphere PolarDay(float elevation = 26.0f, float azimuth = 40.0f);
 };
 
 /**

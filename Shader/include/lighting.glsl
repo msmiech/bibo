@@ -160,6 +160,15 @@ vec3 skyLight(vec3 direction, float blur)
 }
 
 /**
+* The light of the surroundings on a surface: the blurred sky, and warm sunlight that the ground scatters back (more of it
+* on what faces down), so the shade is not only blue
+*/
+vec3 ambientLight(vec3 normal)
+{
+	return skyLight(normal, 0.85) + frame.groundAmbient.rgb * (0.65 - 0.35 * normal.y);
+}
+
+/**
 * Light that leaves the surface towards the camera
 * @param shadow 1 in the sun, 0 in the shadow (sunShadow)
 */
@@ -187,7 +196,7 @@ vec3 shade(Surface surface, vec3 position, float shadow)
 	color += surface.translucency * surface.albedo * sun * through * shadow * 0.5;
 
 	//Sky: the blurred environment as irradiance, its reflection blurred by the roughness
-	vec3 irradiance = skyLight(N, 0.85);
+	vec3 irradiance = ambientLight(N);
 	vec3 kd = (1.0 - fresnelSchlick(NdotV, F0)) * (1.0 - surface.metallic);
 	color += kd * surface.albedo * irradiance * surface.occlusion;
 	vec3 reflected = reflect(-V, N);

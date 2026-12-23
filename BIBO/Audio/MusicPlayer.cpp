@@ -18,8 +18,8 @@ namespace {
 const ma_uint32 kSampleRate = 44100;
 // Fading in and out (seconds from silence to full volume)
 const float kFadeTime = 0.6f;
-// Volume of the sound effects
-const float kEffectsVolume = 0.8f;
+// Volume of the music and of the sound effects
+const float kMusicVolume = 0.55f, kEffectsVolume = 0.8f;
 // At most this many sounds play at the same time (the oldest one stops)
 const std::size_t kMaxVoices = 16;
 }  // namespace
@@ -34,7 +34,6 @@ struct MusicPlayer::Impl {
   std::size_t frames = 0;
   std::atomic<bool> ready{false};
   std::atomic<bool> enabled{true};
-  std::atomic<float> volume{0.55f};
   // Audio thread only
   std::size_t position = 0;
   float gain = 0.0f;
@@ -62,9 +61,8 @@ struct MusicPlayer::Impl {
     Impl& self = *static_cast<Impl*>(device->pUserData);
     float* out = static_cast<float*>(output);
     if (self.ready.load(std::memory_order_acquire) && self.frames > 0) {
-      float target = self.enabled.load(std::memory_order_relaxed)
-                         ? self.volume.load(std::memory_order_relaxed)
-                         : 0.0f;
+      float target =
+          self.enabled.load(std::memory_order_relaxed) ? kMusicVolume : 0.0f;
       float step = 1.0f / (kFadeTime * static_cast<float>(device->sampleRate));
       for (ma_uint32 i = 0; i < frame_count; ++i) {
         self.gain += std::clamp(target - self.gain, -step, step);
@@ -163,11 +161,6 @@ void MusicPlayer::SetEnabled(bool enabled) {
   impl_->enabled.store(enabled, std::memory_order_relaxed);
 }
 
-void MusicPlayer::SetVolume(float volume) {
-  impl_->volume.store(std::clamp(volume, 0.0f, 1.0f),
-                      std::memory_order_relaxed);
-}
-
 void MusicPlayer::Play(SoundEffect effect, int variant, float volume) {
   int index = static_cast<int>(effect);
   if (!impl_->has_device ||
@@ -192,12 +185,6 @@ void MusicPlayer::Play(SoundEffect effect, int variant, float volume) {
 
 void MusicPlayer::SetEffectsEnabled(bool enabled) {
   impl_->effects_enabled.store(enabled, std::memory_order_relaxed);
-}
-
-bool MusicPlayer::HasDevice() const { return impl_->has_device; }
-
-bool MusicPlayer::IsPlaying() const {
-  return impl_->has_device && impl_->ready.load(std::memory_order_acquire);
 }
 
 }  // namespace bibo::audio

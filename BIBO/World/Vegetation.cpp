@@ -3,13 +3,16 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../Util/Math.hpp"
 #include "Chunk.hpp"
 #include "Noise.hpp"
 
 namespace bibo::world {
 
+using math::kUp;
+using math::RotationBetween;
+
 namespace {
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
 
 // Height and radius of the models at scale 1 (VegetationMeshes builds them this
 // size)
@@ -34,29 +37,15 @@ const struct {
                               {0.8f, 2.6f},    // LOG
                               {0.7f, 0.6f}};   // STUMP
 
-float Smoothstep(float edge0, float edge1, float x) {
-  float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
-}
-
-glm::quat RotationBetween(glm::vec3 from, glm::vec3 to) {
-  float cosine = glm::dot(from, to);
-  if (cosine > 0.99999f) {
-    return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-  }
-  glm::vec3 axis = glm::cross(from, to);
-  return glm::normalize(glm::quat(1.0f + cosine, axis.x, axis.y, axis.z));
-}
-
 /**
  * @param height Of the ground at the position, track: what the position is
  * next to
  */
 float ForestDensityAt(glm::vec2 position, float height,
                       const TrackPath::Nearest& track) {
-  float forest =
-      Smoothstep(-0.3f, 0.2f,
-                 noise::Fbm(position * 0.011f, 3, WorldGenerator::kSeed + 60u));
+  float forest = glm::smoothstep(
+      -0.3f, 0.2f,
+      noise::Fbm(position * 0.011f, 3, WorldGenerator::kSeed + 60u));
   if (track.found) {
     float from_floor = std::abs(track.lateral) - track.floor_half_width;
     if (from_floor > 1.0f && from_floor < 24.0f) {
@@ -65,7 +54,7 @@ float ForestDensityAt(glm::vec2 position, float height,
     }
   }
   // bare mountain tops
-  return forest * (1.0f - Smoothstep(34.0f, 50.0f, height));
+  return forest * (1.0f - glm::smoothstep(34.0f, 50.0f, height));
 }
 
 /**
@@ -292,8 +281,8 @@ class Scatterer {
       float choice = random.Unit();
       // Mostly spruces, a few pines (more of them at the coast)
       float pines =
-          0.04f +
-          0.25f * (1.0f - Smoothstep(4.0f, 15.0f, s.position.y - sea_level));
+          0.04f + 0.25f * (1.0f - glm::smoothstep(4.0f, 15.0f,
+                                                  s.position.y - sea_level));
       Model model = choice < pines   ? Model::kPine
                     : choice < 0.45f ? Model::kSpruceTall
                     : choice < 0.75f ? Model::kSpruceWide
@@ -347,7 +336,7 @@ class Scatterer {
         return;
       }
       float chance = 0.2f + 0.45f * s.material.cliff +
-                     0.35f * Smoothstep(30.0f, 45.0f, s.position.y);
+                     0.35f * glm::smoothstep(30.0f, 45.0f, s.position.y);
       if (random.Unit() > chance ||
           (s.track.found &&
            std::abs(s.track.lateral) < s.track.floor_half_width + 2.0f)) {
@@ -534,10 +523,10 @@ class Scatterer {
     const float sea_level = world_.GetSeaLevel();
     // Grass: thinner close to the trail, none in the snow and on the sand
     ForEachPoint(0.65f, 201u, [&](glm::vec2 point, noise::Random& random) {
-      float meadow =
-          0.3f + 0.7f * Smoothstep(-0.25f, 0.3f,
-                                   noise::Fbm(point * 0.03f, 2,
-                                              WorldGenerator::kSeed + 61u));
+      float meadow = 0.3f + 0.7f * glm::smoothstep(
+                                       -0.25f, 0.3f,
+                                       noise::Fbm(point * 0.03f, 2,
+                                                  WorldGenerator::kSeed + 61u));
       if (random.Unit() > meadow) {
         return;  // before the (expensive) site
       }
@@ -548,16 +537,16 @@ class Scatterer {
           s.trail_distance < -0.6f || s.path_distance < -0.5f) {
         return;
       }
-      float near_trail =
-          Smoothstep(-0.6f, 1.6f, std::min(s.trail_distance, s.path_distance));
+      float near_trail = glm::smoothstep(
+          -0.6f, 1.6f, std::min(s.trail_distance, s.path_distance));
       if (random.Unit() > near_trail * (1.0f - 1.8f * s.snow) ||
           !KeepsClear(s.position, 0.3f)) {
         return;
       }
-      Model model =
-          random.Unit() < 0.3f + 0.4f * Smoothstep(20.0f, 40.0f, s.position.y)
-              ? Model::kGrassDry
-              : Model::kGrass;
+      Model model = random.Unit() < 0.3f + 0.4f * glm::smoothstep(20.0f, 40.0f,
+                                                                  s.position.y)
+                        ? Model::kGrassDry
+                        : Model::kGrass;
       Add(model, s.position - glm::vec3(0.0f, 0.03f, 0.0f),
           Orientation(random.Range(0.0f, 6.2831853f), s.normal, 0.5f),
           random.Range(0.7f, 1.3f), random);

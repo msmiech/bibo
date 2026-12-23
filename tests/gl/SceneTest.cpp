@@ -135,6 +135,29 @@ TEST_CASE("The bear waits at the start of the race without losing",
     CHECK_THAT(gl.Errors(), Catch::Matchers::IsEmpty());
   }
 
+  // After the window changed its size the image is the same as if it always had
+  // that size
+  {
+    Framebuffer framebuffer(400, 300);
+    auto first_frame = [&](bibo::render::Renderer& renderer) {
+      framebuffer.Clear();
+      renderer.Render(scene.GetRenderer(), bibo::render::RenderSettings(),
+                      1.0f / 60.0f);
+      return framebuffer.Pixels();
+    };
+    bibo::render::Renderer resized(800, 600), created(400, 300);
+    resized.Resize(400, 300);
+    std::vector<unsigned char> pixels = first_frame(resized);
+    std::vector<unsigned char> expected = first_frame(created);
+    std::size_t different = 0;
+    for (std::size_t i = 0; i < pixels.size(); ++i) {
+      different += std::abs(pixels[i] - expected[i]) > 8 ? 1 : 0;
+    }
+    CAPTURE(different);
+    CHECK(different < pixels.size() / 200);
+    CHECK_THAT(gl.Errors(), Catch::Matchers::IsEmpty());
+  }
+
   // The world is only drawn where the camera looks
   {
     bibo::render::Renderer renderer(800, 600);

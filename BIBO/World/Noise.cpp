@@ -62,10 +62,6 @@ std::uint32_t Hash(std::int32_t x, std::int32_t y, std::int32_t z,
               seed ^ 0x51ED270Bu);
 }
 
-float HashToUnit(std::uint32_t hash) {
-  return static_cast<float>(hash >> 8) * (1.0f / 16777216.0f);
-}
-
 float Gradient(glm::vec2 position, std::uint32_t seed) {
   std::int32_t x0 = FloorToInt(position.x), y0 = FloorToInt(position.y);
   float fx = position.x - static_cast<float>(x0),

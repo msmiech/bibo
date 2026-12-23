@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "../Render/GlObject.hpp"
 #include "../Render/ShadowCascades.hpp"
 #include "../Resources/Shader.hpp"
 #include "../Scene/ViewFrustum.hpp"
@@ -27,9 +28,6 @@ class TerrainRenderer {
   static constexpr float kFadeTime = 0.75f;
 
   TerrainRenderer();
-  ~TerrainRenderer();
-  TerrainRenderer(const TerrainRenderer&) = delete;
-  TerrainRenderer& operator=(const TerrainRenderer&) = delete;
 
   /**
    * Uploads the new mesh of a chunk (or removes it). The mesh it replaces fades
@@ -63,7 +61,8 @@ class TerrainRenderer {
 
  private:
   struct GpuChunk {
-    GLuint vertex_array = 0, vertex_buffer = 0, index_buffer = 0;
+    render::GlVertexArray vertex_array;
+    render::GlBuffer vertex_buffer, index_buffer;
     GLsizei index_count = 0;
     Box bounds;
     int lod = 0;
@@ -74,7 +73,6 @@ class TerrainRenderer {
     GpuChunk old;
     float start = 0.0f;
   };
-  void Release(GpuChunk& chunk);
   bool DrawChunk(const GpuChunk& chunk, const scene::ViewFrustum* frustum);
 
   std::unique_ptr<Shader> shader_;

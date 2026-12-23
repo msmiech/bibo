@@ -5,14 +5,16 @@
 #include <map>
 #include <numbers>
 
+#include "../Util/Math.hpp"
 #include "MeshBuilder.hpp"
 #include "Noise.hpp"
 
 namespace bibo::world {
 
+using math::kTau;
+using math::kUp;
+
 namespace {
-const float kTau = 6.28318531f;
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
 
 /**
  * Tapered cylinder along y, e.g. a trunk

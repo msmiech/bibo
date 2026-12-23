@@ -130,7 +130,6 @@ class SalmonPools {
   std::vector<glm::vec3> TakeSplashes();
 
  private:
-  float Uniform(float from, float to);
   void StartJump(int pool, glm::vec3 bear_center);
 
   std::vector<WaterPool> pools_;

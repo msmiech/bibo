@@ -5,8 +5,6 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/generators/catch_generators_range.hpp>
 #include <catch2/matchers/catch_matchers_container_properties.hpp>
-#include <fstream>
-#include <iterator>
 
 #include "Render/FrameUniforms.hpp"
 #include "Resources/Shader.hpp"

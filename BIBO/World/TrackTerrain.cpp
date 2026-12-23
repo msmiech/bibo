@@ -99,15 +99,6 @@ TrackTerrain::TrackTerrain(const std::vector<glm::vec3>& vertices,
 
   minimum_ = glm::vec2(low.x, low.z) + glm::vec2(kBorderMargin);
   maximum_ = glm::vec2(high.x, high.z) - glm::vec2(kBorderMargin);
-  lowest_ = std::numeric_limits<float>::max();
-  highest_ = std::numeric_limits<float>::lowest();
-  for (float h : heights_) {
-    lowest_ = std::min(lowest_, h == empty ? lowest_ : h);
-    highest_ = std::max(highest_, h);
-  }
-  if (heights_.empty() || highest_ == empty) {
-    lowest_ = highest_ = 0.0f;
-  }
 
   // Blurred copy (box filter along both axes, twice: close to a Gaussian)
   smooth_heights_ = heights_;

@@ -83,9 +83,6 @@ class Renderer {
   static constexpr int kCascadeCount = 4;
 
   Renderer(int width, int height);
-  ~Renderer();
-  Renderer(const Renderer&) = delete;
-  Renderer& operator=(const Renderer&) = delete;
 
   /**
    * Size of the window (framebuffer) in pixels
@@ -98,17 +95,9 @@ class Renderer {
    */
   void Render(RenderableScene& scene, const RenderSettings& settings,
               float time_delta);
-  /**
-   * The next frame does not adapt the exposure slowly (e.g. after a jump of the
-   * camera)
-   */
-  void ResetExposure() { exposure_reset_ = true; }
-  const std::vector<ShadowCascade>& GetCascades() const { return cascades_; }
-  int GetShadowMapSize() const { return shadow_size_; }
 
  private:
   void CreateTargets();
-  void ReleaseTargets();
   void RenderShadows(RenderableScene& scene);
   void PostProcess(const RenderSettings& settings, float time_delta);
   void RenderGroundFog();
@@ -123,17 +112,24 @@ class Renderer {
   std::unique_ptr<Shader> bright_pass_shader_, blur_shader_, luminance_shader_,
       exposure_shader_, composite_shader_, ground_fog_shader_,
       ground_fog_blur_shader_, ground_fog_composite_shader_;
-  GLuint shadow_maps_ = 0, shadow_framebuffer_ = 0;
+  GlTexture shadow_maps_;
+  GlFramebuffer shadow_framebuffer_;
   // The depth is a texture, the ground fog reads it
-  GLuint hdr_framebuffer_ = 0, hdr_color_ = 0, hdr_depth_ = 0;
+  GlFramebuffer hdr_framebuffer_;
+  GlTexture hdr_color_;
+  GlTexture hdr_depth_;
   // Only the color of the HDR image (the ground fog is blended into it while
   // it reads the depth)
-  GLuint hdr_color_framebuffer_ = 0;
+  GlFramebuffer hdr_color_framebuffer_;
   // The ground fog at half the resolution, and the same blurred along one axis
-  GLuint ground_fog_framebuffers_[2] = {}, ground_fog_textures_[2] = {};
-  GLuint bloom_framebuffers_[2] = {}, bloom_textures_[2] = {};
-  GLuint luminance_framebuffer_ = 0, luminance_texture_ = 0;
-  GLuint exposure_framebuffers_[2] = {}, exposure_textures_[2] = {};
+  GlFramebuffer ground_fog_framebuffers_[2];
+  GlTexture ground_fog_textures_[2];
+  GlFramebuffer bloom_framebuffers_[2];
+  GlTexture bloom_textures_[2];
+  GlFramebuffer luminance_framebuffer_;
+  GlTexture luminance_texture_;
+  GlFramebuffer exposure_framebuffers_[2];
+  GlTexture exposure_textures_[2];
   int exposure_index_ = 0;
   bool exposure_reset_ = true;
 };

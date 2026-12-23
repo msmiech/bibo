@@ -86,7 +86,6 @@ class Seagull : public Animal {
 
   bool IsVisible() const override { return activity_ != Activity::kAway; }
   Activity GetActivity() const { return activity_; }
-  float GetActivityTime() const { return activity_time_; }
   /**
    * @return true while it is in the air (its wings are spread)
    */
@@ -119,7 +118,6 @@ class Seagull : public Animal {
   std::vector<Part> GetParts() const;
 
  private:
-  float Uniform(float from, float to);
   void SetActivity(Activity next);
   void Stand();
   void TakeOff();

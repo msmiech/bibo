@@ -92,9 +92,7 @@ class WorldStreamer {
   std::vector<MeshUpdate> TakeMeshUpdates();
   std::vector<VegetationUpdate> TakeVegetationUpdates();
   Statistics GetStatistics();
-  const Settings& GetSettings() const { return settings_; }
   void SetSettings(const Settings& new_settings) { settings_ = new_settings; }
-  const WorldGenerator& GetWorld() const { return world_; }
 
  private:
   struct ChunkState {

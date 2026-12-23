@@ -4,6 +4,8 @@
 
 #include <glm/glm.hpp>
 
+#include "GlObject.hpp"
+
 namespace bibo {
 namespace render {
 constexpr int kMaxShadowCascades = 4;
@@ -57,15 +59,12 @@ class FrameUniformBuffer {
  public:
   static const GLuint kBinding = 0;
   FrameUniformBuffer();
-  ~FrameUniformBuffer();
-  FrameUniformBuffer(const FrameUniformBuffer&) = delete;
-  FrameUniformBuffer& operator=(const FrameUniformBuffer&) = delete;
 
   void Upload(const FrameUniforms& uniforms);
   void Bind() const;
 
  private:
-  GLuint buffer_ = 0;
+  GlBuffer buffer_;
 };
 }  // namespace render
 }  // namespace bibo

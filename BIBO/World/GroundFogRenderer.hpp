@@ -24,9 +24,6 @@ namespace world {
 class GroundFogRenderer {
  public:
   GroundFogRenderer();
-  ~GroundFogRenderer();
-  GroundFogRenderer(const GroundFogRenderer&) = delete;
-  GroundFogRenderer& operator=(const GroundFogRenderer&) = delete;
 
   /**
    * Advances the field by the time the fog has to catch up (nothing if no time
@@ -44,7 +41,8 @@ class GroundFogRenderer {
 
  private:
   std::unique_ptr<Shader> shader_;
-  GLuint textures_[2] = {}, framebuffers_[2] = {};
+  render::GlTexture textures_[2];
+  render::GlFramebuffer framebuffers_[2];
   int current_ = 0;
   // Where the field in the current texture is
   glm::vec2 origin_ = glm::vec2(0.0f);

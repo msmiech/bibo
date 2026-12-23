@@ -16,7 +16,6 @@ SkyRenderer::SkyRenderer(bool low_detail)
   // Filtering across the edges of the faces (the blurred mip levels would show
   // the seams)
   glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
-  glGenTextures(1, &environment_);
   glBindTexture(GL_TEXTURE_CUBE_MAP, environment_);
   glTexStorage2D(GL_TEXTURE_CUBE_MAP, levels_, GL_RGBA16F, size_, size_);
   glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER,
@@ -26,31 +25,23 @@ SkyRenderer::SkyRenderer(bool low_detail)
   glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
   glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
-  glGenTextures(1, &face_);
   glBindTexture(GL_TEXTURE_2D, face_);
   glTexStorage2D(GL_TEXTURE_2D, levels_, GL_RGBA16F, size_, size_);
   glBindTexture(GL_TEXTURE_2D, 0);
-  glGenFramebuffers(1, &framebuffer_);
-}
-
-SkyRenderer::~SkyRenderer() {
-  glDeleteFramebuffers(1, &framebuffer_);
-  glDeleteTextures(1, &face_);
-  glDeleteTextures(1, &environment_);
 }
 
 void SkyRenderer::RenderFace(int face) {
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                          GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, environment_,
                          0);
-  glUniform1i(environment_shader_->GetUniformLocation("face"), face);
+  environment_shader_->Set("face", face);
   triangle_.Draw();
 }
 
 void SkyRenderer::UpdateFace(int face) {
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
                          face_, 0);
-  glUniform1i(environment_shader_->GetUniformLocation("face"), face);
+  environment_shader_->Set("face", face);
   triangle_.Draw();
   glBindTexture(GL_TEXTURE_2D, face_);
   glGenerateMipmap(GL_TEXTURE_2D);
@@ -75,8 +66,7 @@ void SkyRenderer::Update() {
   glDrawBuffers(1, &draw_buffer);
   glViewport(0, 0, size_, size_);
   environment_shader_->Enable();
-  glUniform1i(environment_shader_->GetUniformLocation("auroraSteps"),
-              aurora_steps_);
+  environment_shader_->Set("auroraSteps", aurora_steps_);
   if (!complete_) {
     for (int face = 0; face < 6; ++face) {
       RenderFace(face);

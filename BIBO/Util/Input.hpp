@@ -103,7 +103,6 @@ class Input {
    * cursor (menus)
    */
   void SetMouseCaptured(bool captured);
-  bool IsMouseCaptured() const { return mouse_captured_; }
   // Forwarded from the GLFW callbacks
   void OnCursorPos(double x, double y);
   void OnScroll(double y_offset);
@@ -112,7 +111,6 @@ class Input {
    * @return true if a gamepad is connected (the first one is used)
    */
   bool HasGamepad() const { return gamepad_ >= 0; }
-  std::string GetGamepadName() const;
   /**
    * @param button GLFW_GAMEPAD_BUTTON_...
    * @return true if the button of the gamepad was pressed since the last update

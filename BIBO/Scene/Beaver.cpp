@@ -2,18 +2,24 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "../Util/Math.hpp"
 #include "BeaverModel.hpp"
 
 namespace bibo::scene {
 
+using math::Approach;
+using math::Envelope;
+using math::kForward;
+using math::kPi;
+using math::kUp;
+using math::RotationX;
+using math::Smooth;
+using math::Uniform;
+using math::WrapAngle;
+
 namespace {
-const float kPi = glm::pi<float>();
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
-const glm::vec3 kLeft(1.0f, 0.0f, 0.0f);
-const glm::vec3 kForward(0.0f, 0.0f, 1.0f);
 const float kTurnRate = 2.5f;  // radians per second
 // the mouth opens and closes once per sound
 const float kSoundDuration = 0.17f;
@@ -26,32 +32,6 @@ const float kWaveDuration = 1.6f;
 const float kArmRest = 0.45f, kArmAtMouth = 1.95f;
 // Height of the marker above the head (world units)
 const float kMarkerHeight = 0.6f;
-
-float WrapAngle(float angle) { return std::remainder(angle, 2.0f * kPi); }
-
-float Smooth(float t) {
-  t = std::clamp(t, 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
-}
-
-/**
- * 0 at the start and the end of an animation, 1 in between (blends in and out
- * over fade seconds)
- */
-float Envelope(float time, float duration, float fade) {
-  if (time < 0.0f || time > duration) {
-    return 0.0f;
-  }
-  return Smooth(time / fade) * Smooth((duration - time) / fade);
-}
-
-float Approach(float value, float target, float half_life, float time_delta) {
-  return value + (target - value) * (1.0f - std::exp2(-time_delta / half_life));
-}
-
-glm::mat4 RotationX(float angle) {
-  return glm::rotate(glm::mat4(1.0f), angle, kLeft);
-}
 }  // namespace
 
 Beaver::Beaver(glm::vec3 position, glm::vec3 direction, std::uint32_t seed)
@@ -64,11 +44,6 @@ Beaver::Beaver(glm::vec3 position, glm::vec3 direction, std::uint32_t seed)
   Reset();
 }
 
-float Beaver::Uniform(float from, float to) {
-  return from + (to - from) * static_cast<float>(random_() >> 8) *
-                    (1.0f / 16777216.0f);
-}
-
 void Beaver::Reset() {
   random_.seed(seed_);
   position_ = home_;
@@ -79,8 +54,8 @@ void Beaver::Reset() {
   talk_blend_ = mouth_ = nod_ = 0.0f;
   mouth_time_ = nibble_time_ = cheer_time_ = slap_time_ = wave_time_ = -1.0f;
   attentive_ = false;
-  next_nibble_ = Uniform(2.0f, 5.0f);
-  next_slap_ = Uniform(7.0f, 12.0f);
+  next_nibble_ = Uniform(random_, 2.0f, 5.0f);
+  next_slap_ = Uniform(random_, 7.0f, 12.0f);
 }
 
 void Beaver::SetTalking(bool talking) {
@@ -166,7 +141,7 @@ void Beaver::Update(float time_delta, glm::vec3 bear) {
     next_nibble_ -= time_delta;
     if (next_nibble_ <= 0.0f) {
       nibble_time_ = 0.0f;
-      next_nibble_ = Uniform(5.0f, 10.0f);
+      next_nibble_ = Uniform(random_, 5.0f, 10.0f);
     }
   }
   float nibble = Envelope(nibble_time_, kNibbleDuration, 0.35f);
@@ -193,7 +168,7 @@ void Beaver::Update(float time_delta, glm::vec3 bear) {
     next_slap_ -= time_delta;
     if (next_slap_ <= 0.0f) {
       slap_time_ = 0.0f;
-      next_slap_ = Uniform(9.0f, 16.0f);
+      next_slap_ = Uniform(random_, 9.0f, 16.0f);
     }
   }
 }

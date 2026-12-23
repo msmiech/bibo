@@ -3,7 +3,9 @@
 
 #include <GL/glew.h>
 
+#include <glm/glm.hpp>
 #include <string>
+#include <vector>
 
 namespace bibo {
 
@@ -28,9 +30,24 @@ class Shader {
   // Makes it the current program
   void Enable() const;
 
-  GLint GetUniformLocation(const char* name);
+  /**
+   * Sets a uniform while this is the current program (see Enable). A name that
+   * the shader does not use is ignored. In a loop, get the location once and
+   * use glUniform.
+   */
+  void Set(const char* name, int value) const;  // also for bool and samplers
+  void Set(const char* name, float value) const;
+  void Set(const char* name, glm::ivec2 value) const;
+  void Set(const char* name, glm::vec2 value) const;
+  void Set(const char* name, glm::vec3 value) const;
+  void Set(const char* name, glm::vec4 value) const;
+  void Set(const char* name, const glm::mat4& value) const;
+  void Set(const char* name, const std::vector<glm::vec4>& values) const;
+
+  // -1 if the shader does not use it
+  GLint GetUniformLocation(const char* name) const;
   // Prints an error if the attribute does not exist
-  GLint GetAttribLocation(const char* name);
+  GLint GetAttribLocation(const char* name) const;
   GLuint program_handle = 0;
 
   /**

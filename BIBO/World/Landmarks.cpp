@@ -5,17 +5,19 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
-#include <numbers>
 #include <queue>
 
+#include "../Util/Math.hpp"
 #include "Noise.hpp"
 #include "Parallel.hpp"
 #include "WorldGenerator.hpp"
 
 namespace bibo::world {
 
+using math::Flat;
+using math::kPi;
+
 namespace {
-const float kPi = std::numbers::pi_v<float>;
 // The paths are searched on a grid with cells of this size
 const float kRouteCell = 2.0f;
 // A cell that a path must not go through (sea, caves, the objects of the track)
@@ -47,20 +49,11 @@ const float kSofteningBlur = 3.0f, kSummitSoftening = 34.0f;
 const float kSteepSlope = 0.7f;
 const int kSteepCells = 2;
 
-float Smoothstep(float edge0, float edge1, float x) {
-  float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
-}
-
 float AngleOf(glm::vec2 offset) { return std::atan2(offset.y, offset.x); }
 
 float AngleBetween(float a, float b) {
   float difference = std::fmod(std::abs(a - b), 2.0f * kPi);
   return std::min(difference, 2.0f * kPi - difference);
-}
-
-glm::vec2 Ground(glm::vec3 position) {
-  return glm::vec2(position.x, position.z);
 }
 
 std::vector<glm::vec2> ResampleLine(const std::vector<glm::vec2>& line,
@@ -211,7 +204,7 @@ Landmarks::Landmarks(const WorldGenerator& world) {
   FindPaths(world);
   Rasterize(world);
   for (PointOfInterest& point : points_) {
-    glm::vec2 at = Ground(point.position);
+    glm::vec2 at = Flat(point.position);
     point.position.y = Height(at, world.NaturalHeight(at));
   }
 }
@@ -274,9 +267,9 @@ float Landmarks::ApplySoftening(glm::vec2 position, float natural) const {
     };
     float smooth = glm::mix(glm::mix(at(0, 0), at(1, 0), fx),
                             glm::mix(at(0, 1), at(1, 1), fx), fz);
-    natural =
-        glm::mix(natural, smooth,
-                 1.0f - Smoothstep(0.55f * area.radius, area.radius, distance));
+    natural = glm::mix(
+        natural, smooth,
+        1.0f - glm::smoothstep(0.55f * area.radius, area.radius, distance));
   }
   return natural;
 }
@@ -291,12 +284,12 @@ float Landmarks::ApplyLeveling(glm::vec2 position, float height) const {
     if (!point.level) {
       continue;
     }
-    glm::vec2 offset = position - Ground(point.position);
+    glm::vec2 offset = position - Flat(point.position);
     float outer = 1.3f * point.radius;
     if (glm::dot(offset, offset) < outer * outer) {
-      height = glm::mix(
-          height, point.position.y,
-          1.0f - Smoothstep(0.55f * point.radius, outer, glm::length(offset)));
+      height = glm::mix(height, point.position.y,
+                        1.0f - glm::smoothstep(0.55f * point.radius, outer,
+                                               glm::length(offset)));
     }
   }
   return height;
@@ -313,7 +306,7 @@ void Landmarks::ChoosePoints(const WorldGenerator& world) {
   // of the chosen points, seen from the middle of the island
   std::vector<float> angles;
   auto add = [&](PointOfInterest point) {
-    glm::vec2 at = Ground(point.position);
+    glm::vec2 at = Flat(point.position);
     point.position.y = NaturalGround(world, at);
     points_.push_back(point);
     angles.push_back(AngleOf(at - center));
@@ -605,7 +598,7 @@ void Landmarks::FindPaths(const WorldGenerator& world) {
         grid.penalty[c] += 40.0f * excess * excess + 8.0f * excess;
       }
       for (const KeepClear& object : world.GetKeepClear()) {
-        if (glm::distance(at, Ground(object.center)) < object.radius + 4.0f) {
+        if (glm::distance(at, Flat(object.center)) < object.radius + 4.0f) {
           grid.penalty[c] = kForbidden;
         }
       }
@@ -657,12 +650,12 @@ void Landmarks::FindPaths(const WorldGenerator& world) {
     order[i] = static_cast<int>(i);
   }
   std::sort(order.begin(), order.end(), [&](int a, int b) {
-    return glm::distance(Ground(points_[a].position), world.GetCenter()) <
-           glm::distance(Ground(points_[b].position), world.GetCenter());
+    return glm::distance(Flat(points_[a].position), world.GetCenter()) <
+           glm::distance(Flat(points_[b].position), world.GetCenter());
   });
   for (int index : order) {
     const PointOfInterest& point = points_[index];
-    glm::vec2 target = Ground(point.position);
+    glm::vec2 target = Flat(point.position);
     // From the track, unless a path that is already there is much closer (then
     // it branches off from that one)
     float track_cost = std::numeric_limits<float>::max(),
@@ -695,9 +688,9 @@ void Landmarks::FindPaths(const WorldGenerator& world) {
       const glm::vec2 reached = line.front();
       for (const FootPath& other : paths_) {
         for (const glm::vec3& p : other.points) {
-          if (glm::distance(Ground(p), reached) < closest) {
-            closest = glm::distance(Ground(p), reached);
-            line.front() = Ground(p);
+          if (glm::distance(Flat(p), reached) < closest) {
+            closest = glm::distance(Flat(p), reached);
+            line.front() = Flat(p);
             start_height = p.y;
           }
         }
@@ -801,8 +794,8 @@ void Landmarks::Rasterize(const WorldGenerator& world) {
       high(std::numeric_limits<float>::lowest());
   for (const FootPath& path : paths_) {
     for (const glm::vec3& p : path.points) {
-      low = glm::min(low, Ground(p));
-      high = glm::max(high, Ground(p));
+      low = glm::min(low, Flat(p));
+      high = glm::max(high, Flat(p));
     }
   }
   raster_origin_ = glm::floor(low) - glm::vec2(kReach + 2.0f);
@@ -826,7 +819,7 @@ void Landmarks::Rasterize(const WorldGenerator& world) {
   for (std::size_t p = 0; p < paths_.size(); ++p) {
     const std::vector<glm::vec3>& line = paths_[p].points;
     for (std::size_t s = 0; s + 1 < line.size(); ++s) {
-      glm::vec2 a = Ground(line[s]), b = Ground(line[s + 1]);
+      glm::vec2 a = Flat(line[s]), b = Flat(line[s + 1]);
       int i0 = std::max(
           0,
           static_cast<int>(std::floor(
@@ -921,7 +914,7 @@ void Landmarks::Rasterize(const WorldGenerator& world) {
       if (nearest.found) {
         // Right from the edge of the floor: where a path climbs out of the
         // canyon, the wall is cut too (no steep step up)
-        cell.allowed = Smoothstep(
+        cell.allowed = glm::smoothstep(
             1.5f, 2.5f, std::abs(nearest.lateral) - nearest.floor_half_width);
       }
       if (world.CaveRoofTop(at) > -1000.0f) {
@@ -976,8 +969,8 @@ float Landmarks::Height(glm::vec2 position, float natural) const {
     float depth = std::abs(ground - path_height);
     float shoulder =
         std::min(1.2f + 1.5f * depth, kReach - kPathHalfWidth - 0.5f);
-    float weight = 1.0f - Smoothstep(0.75f * kPathHalfWidth,
-                                     kPathHalfWidth + shoulder, distance);
+    float weight = 1.0f - glm::smoothstep(0.75f * kPathHalfWidth,
+                                          kPathHalfWidth + shoulder, distance);
     return glm::mix(ground, path_height, weight * cell.allowed);
   };
   // The further leg first, the closer one cuts into it (e.g. the slope between
@@ -996,16 +989,16 @@ float Landmarks::Trail(glm::vec2 position) const {
   if (distance < kReach) {
     float edge = distance + 0.35f * noise::Fbm(position * 0.35f, 2,
                                                WorldGenerator::kSeed + 70u);
-    result =
-        1.0f - Smoothstep(kPathHalfWidth - 0.45f, kPathHalfWidth + 0.45f, edge);
+    result = 1.0f - glm::smoothstep(kPathHalfWidth - 0.45f,
+                                    kPathHalfWidth + 0.45f, edge);
   }
   for (const PointOfInterest& point : points_) {
     if (point.kind == PointOfInterest::Kind::kCamp) {
       // Trodden ground around the fire
       float from_fire =
-          glm::distance(position, Ground(point.position)) +
+          glm::distance(position, Flat(point.position)) +
           1.2f * noise::Fbm(position * 0.4f, 2, WorldGenerator::kSeed + 71u);
-      result = std::max(result, 1.0f - Smoothstep(3.0f, 5.5f, from_fire));
+      result = std::max(result, 1.0f - glm::smoothstep(3.0f, 5.5f, from_fire));
     }
   }
   return result;
@@ -1013,7 +1006,7 @@ float Landmarks::Trail(glm::vec2 position) const {
 
 int Landmarks::PointAt(glm::vec2 position) const {
   for (std::size_t i = 0; i < points_.size(); ++i) {
-    glm::vec2 offset = position - Ground(points_[i].position);
+    glm::vec2 offset = position - Flat(points_[i].position);
     if (glm::dot(offset, offset) < points_[i].radius * points_[i].radius) {
       return static_cast<int>(i);
     }

@@ -4,12 +4,14 @@
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 
+#include "../Util/Math.hpp"
+
 namespace bibo::scene {
 
+using math::kUp;
 using resources::SkinnedModel;
 
 namespace {
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
 const glm::vec3 kBackwards(0.0f, 0.0f, -1.0f);
 // The body around this point, rounder at the haunches
 const glm::vec3 kBodyCenter(0.0f, 0.165f, 0.0f);

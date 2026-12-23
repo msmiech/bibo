@@ -94,8 +94,6 @@ class Beaver : public Animal, public TalkPartner {
   std::vector<glm::mat4> GetPose() const;
 
  private:
-  float Uniform(float from, float to);
-
   glm::vec3 home_;
   glm::vec3 home_direction_;
   std::uint32_t seed_;

@@ -2,14 +2,16 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/constants.hpp>
+
+#include "../Util/Math.hpp"
 
 namespace bibo::scene {
 
+using math::kUp;
+using math::SmoothMin;
 using resources::SkinnedModel;
 
 namespace {
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
 const glm::vec3 kBackwards(0.0f, 0.0f, -1.0f);
 // The body is a surface around this point: a pear, wide at the bottom where it
 // sits, narrow at the neck
@@ -41,11 +43,6 @@ const glm::vec3 kTeethColor(0.62f, 0.2f,
 const glm::vec3 kMouthColor(0.1f, 0.018f, 0.015f);
 const glm::vec3 kTongueColor(0.42f, 0.12f, 0.11f);
 const glm::vec3 kClawColor(0.035f, 0.03f, 0.025f);
-
-float SmoothMin(float a, float b, float k) {
-  float h = std::clamp(0.5f + 0.5f * (b - a) / k, 0.0f, 1.0f);
-  return glm::mix(b, a, h) - k * h * (1.0f - h);
-}
 
 /**
  * Direction of the fur on a surface with this normal: down the surface (along

@@ -9,10 +9,9 @@
 #include "Animation/InverseKinematics.hpp"
 #include "Animation/Skeleton.hpp"
 #include "TestSupport.hpp"
+#include "Util/Math.hpp"
 
-using bibo::animation::RotationBetween;
 using bibo::animation::Skeleton;
-using bibo::animation::SmoothingFactor;
 using bibo::animation::SolveTwoBoneIk;
 using bibo::animation::SpringPoint;
 using bibo::animation::SpringValue;
@@ -21,6 +20,8 @@ using bibo::animation::TwoBoneSolution;
 
 using bibo::animation::Bone;
 using bibo::animation::Pose;
+using bibo::math::RotationBetween;
+using bibo::math::SmoothingFactor;
 using bibo::test::IsNear;
 using Catch::Matchers::WithinAbs;
 using glm::mat4;

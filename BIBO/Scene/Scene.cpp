@@ -6,6 +6,7 @@
 #include <limits>
 
 #include "../Util/Console.hpp"
+#include "../Util/Math.hpp"
 #include "../World/MaterialTextures.hpp"
 #include "../World/TrackTerrain.hpp"
 
@@ -17,6 +18,7 @@ using glm::quat;
 using glm::vec2;
 using glm::vec3;
 using glm::vec4;
+using math::kUp;
 using resources::Mesh;
 using std::cout;
 using std::endl;
@@ -35,7 +37,6 @@ const float kWorldLoadingTimeout = 30.0f;
 // The hedgehogs live where the rocks of the track are (the nodes Rock1 to
 // Rock12)
 const int kHedgehogCount = 12;
-const vec3 kUp(0.0f, 1.0f, 0.0f);
 // The race goes along -z at the start (the bear looks there, Bear::Bear)
 const vec3 kStartDirection(0.0f, 0.0f, -1.0f);
 // The bear starts behind the starting line (left of the crate), the beaver sits
@@ -53,11 +54,8 @@ const float kInWaterDepth = 0.35f;
 // not applied)
 vector<vec3> ModelVertices(Geometry* geometry) {
   vector<vec3> points;
-  for (const Mesh* mesh : geometry->GetModel()->meshes) {
-    for (unsigned int i = 0; mesh->vertices && i < mesh->num_vertices; ++i) {
-      points.push_back(vec3(mesh->vertices[i * 3], mesh->vertices[i * 3 + 1],
-                            mesh->vertices[i * 3 + 2]));
-    }
+  for (const Mesh& mesh : geometry->GetModel().meshes) {
+    points.insert(points.end(), mesh.vertices.begin(), mesh.vertices.end());
   }
   return points;
 }
@@ -538,10 +536,9 @@ void Scene::InitPhysicsBodies() {
 }
 
 void Scene::InitFinishLine(Geometry* board) {
-  Mesh* board_mesh = board->GetModel()->meshes[0];
   float half_length = 0.0f;
-  for (unsigned int i = 0; i < board_mesh->num_vertices; ++i) {
-    half_length = std::max(half_length, std::abs(board_mesh->vertices[i * 3]));
+  for (const vec3& vertex : board->GetModel().meshes[0].vertices) {
+    half_length = std::max(half_length, std::abs(vertex.x));
   }
   finish_line_trigger_ =
       rules::MakeFinishLine(board->model_matrix, half_length);

@@ -14,15 +14,12 @@ in vec3 tangent;
 in vec3 bitangent;
 
 uniform struct Material {
-	vec3 ambient;
 	vec3 diffuse;
-	vec3 specular;
 	float shininess;
 } material;
 uniform sampler2D colorTextureSampler;
 uniform sampler2D normalMap;
 uniform bool normalMappingEnabled;
-uniform bool textureTransparent;
 //Layer of the generated materials (MaterialTextures.hpp), -1: the texture of the object
 uniform int materialLayer = -1;
 uniform float materialScale = 1.0;
@@ -37,7 +34,6 @@ void main()
 	vec3 N = normalize(worldNormal);
 	vec3 albedo;
 	float roughness = clamp(sqrt(2.0 / (material.shininess + 2.0)), 0.25, 1.0);
-	float alpha = 1.0;
 	if (materialLayer >= 0)
 	{
 		vec3 p = modelPosition * materialScale;
@@ -59,13 +55,9 @@ void main()
 			vec3 mapped = normalize(texture(normalMap, fragUV).rgb * 2.0 - 1.0);
 			N = normalize(mat3(normalize(tangent), normalize(bitangent), N) * mapped);
 		}
-		if (textureTransparent)
-		{
-			alpha = 0.5;
-		}
 	}
 	Surface surface = defaultSurface(albedo, N);
 	surface.roughness = roughness;
 	vec3 color = shade(surface, worldPosition, sunShadow(worldPosition, normalize(worldNormal)));
-	fragColor = vec4(applyFog(color, worldPosition), alpha);
+	fragColor = vec4(applyFog(color, worldPosition), 1.0);
 }

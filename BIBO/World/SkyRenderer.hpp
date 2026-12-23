@@ -22,9 +22,6 @@ class SkyRenderer {
    * (software rendering)
    */
   explicit SkyRenderer(bool low_detail);
-  ~SkyRenderer();
-  SkyRenderer(const SkyRenderer&) = delete;
-  SkyRenderer& operator=(const SkyRenderer&) = delete;
 
   /**
    * Renders the next face of the cube map (all of them the first time). Needs
@@ -53,9 +50,10 @@ class SkyRenderer {
   std::unique_ptr<Shader> environment_shader_;
   std::unique_ptr<Shader> sky_shader_;
   render::FullscreenTriangle triangle_;
-  GLuint environment_ = 0;
-  GLuint face_ = 0;  // 2D texture of the size of a face, with its mip levels
-  GLuint framebuffer_ = 0;
+  render::GlTexture environment_;
+  render::GlTexture
+      face_;  // 2D texture of the size of a face, with its mip levels
+  render::GlFramebuffer framebuffer_;
   int size_;
   int levels_;
   int aurora_steps_;

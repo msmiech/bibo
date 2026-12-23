@@ -1,6 +1,5 @@
 #include "GroundFogRenderer.hpp"
 
-#include <glm/gtc/type_ptr.hpp>
 #include <iostream>
 #include <vector>
 
@@ -10,8 +9,6 @@ GroundFogRenderer::GroundFogRenderer()
     : shader_(std::make_unique<Shader>("Shader/fullscreen.vert",
                                        "Shader/ground_fog_field.frag")) {
   const int size = GroundFog::kFieldTexels;
-  glGenTextures(2, textures_);
-  glGenFramebuffers(2, framebuffers_);
   for (int i = 0; i < 2; ++i) {
     glBindTexture(GL_TEXTURE_2D, textures_[i]);
     glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, size, size);
@@ -34,11 +31,6 @@ GroundFogRenderer::GroundFogRenderer()
   }
   glBindTexture(GL_TEXTURE_2D, 0);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
-}
-
-GroundFogRenderer::~GroundFogRenderer() {
-  glDeleteFramebuffers(2, framebuffers_);
-  glDeleteTextures(2, textures_);
 }
 
 void GroundFogRenderer::Step(GroundFog& fog, GLuint fog_top) {
@@ -67,25 +59,18 @@ void GroundFogRenderer::Step(GroundFog& fog, GLuint fog_top) {
   glBindTexture(GL_TEXTURE_2D, fog_top);
 
   glm::vec2 origin = fog.GetFieldOrigin();
-  glUniform4f(shader_->GetUniformLocation("field"), origin.x, origin.y,
-              GroundFog::kFieldExtent, 1.0f / GroundFog::kFieldExtent);
-  glUniform2f(shader_->GetUniformLocation("previousOrigin"), origin_.x,
-              origin_.y);
-  glUniform1f(shader_->GetUniformLocation("timeDelta"), time_delta);
-  const std::vector<GroundFog::Stirrer>& stirrers = fog.GetStirrers();
+  shader_->Set("field", glm::vec4(origin, GroundFog::kFieldExtent,
+                                  1.0f / GroundFog::kFieldExtent));
+  shader_->Set("previousOrigin", origin_);
+  shader_->Set("timeDelta", time_delta);
   std::vector<glm::vec4> bodies, motions;
-  for (const GroundFog::Stirrer& stirrer : stirrers) {
+  for (const GroundFog::Stirrer& stirrer : fog.GetStirrers()) {
     bodies.emplace_back(stirrer.center, stirrer.radius);
     motions.emplace_back(stirrer.velocity, 0.0f, 0.0f);
   }
-  auto count = static_cast<GLsizei>(bodies.size());
-  glUniform1i(shader_->GetUniformLocation("bodyCount"), count);
-  if (count > 0) {
-    glUniform4fv(shader_->GetUniformLocation("bodies"), count,
-                 glm::value_ptr(bodies[0]));
-    glUniform4fv(shader_->GetUniformLocation("bodyMotions"), count,
-                 glm::value_ptr(motions[0]));
-  }
+  shader_->Set("bodyCount", static_cast<int>(bodies.size()));
+  shader_->Set("bodies", bodies);
+  shader_->Set("bodyMotions", motions);
   triangle_.Draw();
   origin_ = origin;
 

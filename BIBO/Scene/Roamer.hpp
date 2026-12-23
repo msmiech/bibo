@@ -108,7 +108,6 @@ class Roamer : public Animal {
    * What only this kind of animal does (after everything else was updated)
    */
   virtual void Animate(float /*time_delta*/) {}
-  float Uniform(float from, float to);
 
   // For the poses
   float GetYaw() const { return yaw_; }

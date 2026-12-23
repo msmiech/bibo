@@ -67,7 +67,6 @@ class WaterRipples {
    */
   const std::vector<float>& GetHeights() const { return height_; }
   int GetResolution() const { return resolution_; }
-  float GetCellSize() const { return cell_size_; }
   /**
    * Corner of the window in the world (x, z)
    */

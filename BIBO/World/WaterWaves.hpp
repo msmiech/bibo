@@ -41,7 +41,6 @@ class WaterMap {
    * @return How deep the calm water is, negative on land
    */
   float Depth(glm::vec2 position) const;
-  const std::vector<float>& GetSwell() const { return swell_; }
 
   /**
    * How much swell reaches a place of the island: all of it where the sea is

@@ -1,6 +1,6 @@
 # Applied to the downloaded Assimp sources (runs in the Assimp source directory).
 #
-# The poly2tri library bundled with Assimp 6.0.5 uses std::ostream in shapes.h without including <ostream>.
+# The poly2tri library bundled with Assimp 6.0.6 uses std::ostream in shapes.h without including <ostream>.
 # Recent standard libraries (e.g. libc++ of LLVM 20+) no longer include it transitively, which breaks the build.
 set(header "contrib/poly2tri/poly2tri/common/shapes.h")
 file(READ "${header}" content)

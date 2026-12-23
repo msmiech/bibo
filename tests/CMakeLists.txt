@@ -21,6 +21,7 @@ add_executable(bibo_tests
 	unit/FurTest.cpp
 	unit/GameRulesTest.cpp
 	unit/GroundFogTest.cpp
+	unit/HudTest.cpp
 	unit/InputTest.cpp
 	unit/MathTest.cpp
 	unit/MusicTest.cpp
@@ -48,6 +49,7 @@ add_executable(bibo_tests
 	gl/GroundFogRenderTest.cpp
 	gl/MenuTest.cpp
 	gl/ModelTest.cpp
+	gl/RenderUtilTest.cpp
 	gl/SceneTest.cpp
 	gl/ShaderTest.cpp
 	gl/TextureTest.cpp

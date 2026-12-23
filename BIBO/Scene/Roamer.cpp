@@ -1,24 +1,23 @@
 #include "Roamer.hpp"
 
 #include <algorithm>
-#include <glm/gtc/constants.hpp>
+
+#include "../Util/Math.hpp"
 
 namespace bibo::scene {
 
+using math::Approach;
+using math::kPi;
+using math::Uniform;
+using math::WrapAngle;
+
 namespace {
-const float kPi = glm::pi<float>();
 // How far it runs at a time when it flees, and how far it looks for a spot at a
 // time on its way back to the den
 const float kEscapeStep = 4.0f, kReturnStep = 5.0f;
 // It does not flee further from its den than this many times its home radius
 // (if there is another way)
 const float kLeash = 3.0f;
-
-float WrapAngle(float angle) { return std::remainder(angle, 2.0f * kPi); }
-
-float Approach(float value, float target, float half_life, float time_delta) {
-  return value + (target - value) * (1.0f - std::exp2(-time_delta / half_life));
-}
 
 glm::vec2 Rotate(glm::vec2 v, float angle) {
   return glm::vec2(v.x * std::cos(angle) - v.y * std::sin(angle),
@@ -29,11 +28,6 @@ glm::vec2 Rotate(glm::vec2 v, float angle) {
 Roamer::Roamer(const Habits& habits, Ground ground, Path path)
     : habits_(habits), ground_(std::move(ground)), path_(std::move(path)) {}
 
-float Roamer::Uniform(float from, float to) {
-  return from + (to - from) * static_cast<float>(random_() >> 8) *
-                    (1.0f / 16777216.0f);
-}
-
 float Roamer::GetGaitCycle() const { return 2.0f * kPi * gait_phase_; }
 
 void Roamer::SetActivity(Activity next) {
@@ -43,7 +37,7 @@ void Roamer::SetActivity(Activity next) {
 
 void Roamer::Rest() {
   SetActivity(Activity::kResting);
-  rest_time_ = Uniform(habits_.rest_min, habits_.rest_max);
+  rest_time_ = Uniform(random_, habits_.rest_min, habits_.rest_max);
   has_target_ = false;
   ++rest_count_;
 }
@@ -57,13 +51,13 @@ bool Roamer::Settle(glm::vec2 den, std::uint32_t seed) {
   den_ = den;
   position_ = glm::vec3(den.x, height, den.y);
   ground_height_ = height;
-  yaw_ = Uniform(-kPi, kPi);
+  yaw_ = Uniform(random_, -kPi, kPi);
   bear_ = glm::vec3(1e9f);
   time_ = gait_phase_ = stride_ = run_ = alert_ = head_yaw_ = head_pitch_ =
       0.0f;
   rest_count_ = static_cast<int>(seed % 2u);
   Rest();
-  rest_time_ = Uniform(0.5f, habits_.rest_min + 1.0f);
+  rest_time_ = Uniform(random_, 0.5f, habits_.rest_min + 1.0f);
   return true;
 }
 
@@ -110,13 +104,14 @@ bool Roamer::ChooseTarget() {
     glm::vec2 candidate;
     if (far) {
       // Back towards the den, around what is in the way
-      candidate =
-          here + Rotate(glm::normalize(den_ - here),
-                        Uniform(-0.2f, 0.2f) * static_cast<float>(attempt)) *
-                     kReturnStep;
+      candidate = here + Rotate(glm::normalize(den_ - here),
+                                Uniform(random_, -0.2f, 0.2f) *
+                                    static_cast<float>(attempt)) *
+                             kReturnStep;
     } else {
-      float angle = Uniform(0.0f, 2.0f * kPi);
-      float distance = habits_.home_radius * std::sqrt(Uniform(0.0f, 1.0f));
+      float angle = Uniform(random_, 0.0f, 2.0f * kPi);
+      float distance =
+          habits_.home_radius * std::sqrt(Uniform(random_, 0.0f, 1.0f));
       candidate = den_ + distance * glm::vec2(std::cos(angle), std::sin(angle));
     }
     if (glm::distance(candidate, here) > 1.5f && CanGo(here, candidate)) {

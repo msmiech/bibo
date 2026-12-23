@@ -1,8 +1,8 @@
 #include "VegetationRenderer.hpp"
 
 #include <algorithm>
-#include <cstddef>
-#include <glm/gtc/type_ptr.hpp>
+
+#include "../Render/RenderUtil.hpp"
 
 namespace bibo::world {
 
@@ -92,7 +92,6 @@ VegetationRenderer::VegetationRenderer(float detail)
       depth_shader_(std::make_unique<Shader>("Shader/vegetation_depth.vert",
                                              "Shader/depth_shader.frag")),
       detail_(detail) {
-  glGenBuffers(1, &instance_buffer_);
   models_.resize(kModelCount);
   sorted_.resize(kModelCount * kMaxLods);
   sorted_dithered_.resize(kModelCount * kMaxLods);
@@ -108,66 +107,9 @@ VegetationRenderer::VegetationRenderer(float detail)
     model.two_sided = kModelSettings[m].two_sided;
     model.scale_distances = kModelSettings[m].scaled;
     for (const VegetationMesh& mesh : BuildModel(static_cast<Model>(m))) {
-      GpuMesh gpu;
-      gpu.index_count = static_cast<GLsizei>(mesh.indices.size());
-      gpu.radius = mesh.radius;
-      glGenVertexArrays(1, &gpu.vertex_array);
-      glBindVertexArray(gpu.vertex_array);
-      glGenBuffers(1, &gpu.vertex_buffer);
-      glBindBuffer(GL_ARRAY_BUFFER, gpu.vertex_buffer);
-      glBufferData(GL_ARRAY_BUFFER,
-                   mesh.vertices.size() * sizeof(VegetationVertex),
-                   mesh.vertices.data(), GL_STATIC_DRAW);
-      glGenBuffers(1, &gpu.index_buffer);
-      glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gpu.index_buffer);
-      glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-                   mesh.indices.size() * sizeof(std::uint32_t),
-                   mesh.indices.data(), GL_STATIC_DRAW);
-      // Binding 0: the vertices of the model, binding 1: the instances (set for
-      // every batch)
-      glBindVertexBuffer(0, gpu.vertex_buffer, 0, sizeof(VegetationVertex));
-      glVertexAttribFormat(0, 3, GL_FLOAT, GL_FALSE,
-                           offsetof(VegetationVertex, position));
-      glVertexAttribFormat(1, 3, GL_FLOAT, GL_FALSE,
-                           offsetof(VegetationVertex, normal));
-      glVertexAttribFormat(2, 2, GL_FLOAT, GL_FALSE,
-                           offsetof(VegetationVertex, uv));
-      glVertexAttribFormat(3, 4, GL_UNSIGNED_BYTE, GL_TRUE,
-                           offsetof(VegetationVertex, color));
-      glVertexAttribFormat(4, 4, GL_UNSIGNED_BYTE, GL_TRUE,
-                           offsetof(VegetationVertex, parameters));
-      for (GLuint attribute = 0; attribute < 5; ++attribute) {
-        glVertexAttribBinding(attribute, 0);
-        glEnableVertexAttribArray(attribute);
-      }
-      glBindVertexBuffer(1, instance_buffer_, 0, sizeof(Instance));
-      glVertexBindingDivisor(1, 1);
-      glVertexAttribFormat(5, 4, GL_FLOAT, GL_FALSE,
-                           offsetof(Instance, position_scale));
-      glVertexAttribFormat(6, 4, GL_FLOAT, GL_FALSE,
-                           offsetof(Instance, rotation));
-      glVertexAttribFormat(7, 4, GL_FLOAT, GL_FALSE,
-                           offsetof(Instance, parameters));
-      for (GLuint attribute = 5; attribute < 8; ++attribute) {
-        glVertexAttribBinding(attribute, 1);
-        glEnableVertexAttribArray(attribute);
-      }
-      glBindVertexArray(0);
-      model.lods.push_back(gpu);
+      model.lods.emplace_back(mesh);
     }
   }
-  glBindBuffer(GL_ARRAY_BUFFER, 0);
-}
-
-VegetationRenderer::~VegetationRenderer() {
-  for (ModelData& model : models_) {
-    for (GpuMesh& mesh : model.lods) {
-      glDeleteVertexArrays(1, &mesh.vertex_array);
-      GLuint buffers[] = {mesh.vertex_buffer, mesh.index_buffer};
-      glDeleteBuffers(2, buffers);
-    }
-  }
-  glDeleteBuffers(1, &instance_buffer_);
 }
 
 void VegetationRenderer::Apply(const WorldStreamer::VegetationUpdate& update) {
@@ -226,7 +168,7 @@ void VegetationRenderer::Collect(const scene::ViewFrustum* frustum,
         if (distance > maximum) {
           continue;
         }
-        float radius = model.lods[0].radius * scale;
+        float radius = model.lods[0].GetRadius() * scale;
         glm::vec3 center =
             position +
             glm::vec3(0.0f, 0.5f * ModelHeight(instance.GetModel()) * scale,
@@ -314,7 +256,6 @@ void VegetationRenderer::DrawBatches(Shader& program, bool shadow_pass,
       continue;
     }
     const ModelData& model = models_[batch.model];
-    const GpuMesh& mesh = model.lods[batch.lod];
     if (!shadow_pass) {
       model.two_sided ? glDisable(GL_CULL_FACE) : glEnable(GL_CULL_FACE);
     }
@@ -327,27 +268,20 @@ void VegetationRenderer::DrawBatches(Shader& program, bool shadow_pass,
     } else {
       glUniform2f(fade_location, maximum * 0.75f, maximum);
     }
-    glBindVertexArray(mesh.vertex_array);
-    glBindVertexBuffer(1, instance_buffer_,
-                       static_cast<GLintptr>(batch.first * sizeof(Instance)),
-                       sizeof(Instance));
-    glDrawElementsInstanced(GL_TRIANGLES, mesh.index_count, GL_UNSIGNED_INT,
-                            nullptr, static_cast<GLsizei>(batch.count));
+    model.lods[batch.lod].Draw(instance_buffer_, batch.first, batch.count);
   }
-  glBindVertexArray(0);
 }
 
 int VegetationRenderer::Draw(const scene::ViewFrustum& frustum,
                              glm::vec3 camera) {
   Collect(&frustum, nullptr, camera);
-  GLboolean cull_face = glIsEnabled(GL_CULL_FACE);
+  render::ScopedCapability cull_face(GL_CULL_FACE, true);  // per model
   shader_->Enable();
   DrawBatches(*shader_, false, false);
   // The fading instances with the shader that leaves out pixels (the others
   // keep the early depth test)
   dither_shader_->Enable();
   DrawBatches(*dither_shader_, false, true);
-  cull_face ? glEnable(GL_CULL_FACE) : glDisable(GL_CULL_FACE);
   return static_cast<int>(staging_.size());
 }
 
@@ -355,8 +289,7 @@ void VegetationRenderer::DrawShadow(const render::ShadowCascade& cascade,
                                     glm::vec3 camera) {
   Collect(nullptr, &cascade, camera);
   depth_shader_->Enable();
-  glUniformMatrix4fv(depth_shader_->GetUniformLocation("lightSpaceMatrix"), 1,
-                     GL_FALSE, glm::value_ptr(cascade.light_space));
+  depth_shader_->Set("lightSpaceMatrix", cascade.light_space);
   DrawBatches(*depth_shader_, true, false);
 }
 

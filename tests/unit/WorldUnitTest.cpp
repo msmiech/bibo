@@ -9,7 +9,6 @@
 #include <fstream>
 #include <glm/gtc/matrix_transform.hpp>
 #include <mutex>
-#include <set>
 #include <thread>
 #include <vector>
 

@@ -149,12 +149,7 @@ class RaceQuest : public Quest {
    */
   glm::vec3 GetStartPosition() const { return start_position_; }
   glm::vec3 GetStartDirection() const { return start_direction_; }
-  const rules::FinishLine& GetFinishLine() const { return finish_line_; }
 
-  /**
-   * @return Seconds left in the countdown (kCountdownSeconds to 0)
-   */
-  float GetCountdown() const { return countdown_; }
   /**
    * @return The number of the countdown that is shown (3, 2, 1), 0 for "GO!",
    * -1 if nothing is shown

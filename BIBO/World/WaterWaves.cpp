@@ -28,11 +28,6 @@ const struct Shape {
     {-12.0f, 41.0f, 0.5f, 0.0f},  {25.0f, 27.0f, 0.33f, 1.3f},
     {-38.0f, 17.0f, 0.19f, 4.1f}, {8.0f, 11.0f, 0.105f, 2.2f},
     {47.0f, 7.0f, 0.058f, 5.5f},  {-27.0f, 4.3f, 0.03f, 0.7f}};
-
-float Smoothstep(float edge0, float edge1, float x) {
-  float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
-}
 }  // namespace
 
 WaterMap::WaterMap(glm::vec2 origin, float size, int resolution,
@@ -75,20 +70,20 @@ float WaterMap::SwellAt(const WorldGenerator& generator, glm::vec2 position,
                         float ground_height, glm::vec2 wind_direction) {
   float inland, cliff;
   generator.Coast(position, inland, cliff);
-  float sea = 1.0f - Smoothstep(0.3f * kInlandCalm, kInlandCalm, inland);
+  float sea = 1.0f - glm::smoothstep(0.3f * kInlandCalm, kInlandCalm, inland);
   if (sea <= 0.0f) {
     return 0.0f;
   }
-  float deep =
-      Smoothstep(0.3f, kDeepWater, generator.GetSeaLevel() - ground_height);
+  float deep = glm::smoothstep(0.3f, kDeepWater,
+                               generator.GetSeaLevel() - ground_height);
   // Behind the island (seen from where the wind comes from) the sea is calmer,
   // up to a few hundred meters out
   glm::vec2 offset = position - generator.GetCenter();
   float distance = glm::length(offset);
   float downwind =
       distance > 1e-3f ? glm::dot(offset, wind_direction) / distance : 0.0f;
-  float lee = Smoothstep(-0.1f, 0.8f, downwind) *
-              (1.0f - Smoothstep(150.0f, 500.0f, -inland));
+  float lee = glm::smoothstep(-0.1f, 0.8f, downwind) *
+              (1.0f - glm::smoothstep(150.0f, 500.0f, -inland));
   return sea * glm::mix(kLap, 1.0f, deep * glm::mix(1.0f, kLeeSwell, lee));
 }
 

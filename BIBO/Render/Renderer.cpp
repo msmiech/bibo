@@ -19,10 +19,9 @@ const int kBloomBlurPasses = 4;  // of each direction
 const float kExposureKey = 0.16f;
 const float kMinExposure = 0.35f, kMaxExposure = 1.6f;
 
-GLuint CreateTexture(GLenum internal_format, int width, int height, int levels,
-                     GLenum filter) {
-  GLuint texture;
-  glGenTextures(1, &texture);
+GlTexture CreateTexture(GLenum internal_format, int width, int height,
+                        int levels, GLenum filter) {
+  GlTexture texture;
   glBindTexture(GL_TEXTURE_2D, texture);
   glTexStorage2D(GL_TEXTURE_2D, levels, internal_format, width, height);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
@@ -34,9 +33,8 @@ GLuint CreateTexture(GLenum internal_format, int width, int height, int levels,
   return texture;
 }
 
-GLuint CreateFramebuffer(GLuint color_texture) {
-  GLuint framebuffer;
-  glGenFramebuffers(1, &framebuffer);
+GlFramebuffer CreateFramebuffer(GLuint color_texture) {
+  GlFramebuffer framebuffer;
   glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
                          color_texture, 0);
@@ -44,6 +42,11 @@ GLuint CreateFramebuffer(GLuint color_texture) {
     std::cerr << "ERROR: Framebuffer not complete!" << std::endl;
   }
   return framebuffer;
+}
+
+std::unique_ptr<Shader> FullscreenShader(const std::string& fragment_shader) {
+  return std::make_unique<Shader>("Shader/fullscreen.vert",
+                                  "Shader/" + fragment_shader);
 }
 
 void BindTexture(int unit, GLuint texture) {
@@ -57,25 +60,17 @@ Renderer::Renderer(int width, int height)
       height_(std::max(height, 1)),
       shadow_size_(IsSoftwareRenderer() ? 1024 : 2048),
       ground_fog_steps_(IsSoftwareRenderer() ? 6 : 16),
-      bright_pass_shader_(std::make_unique<Shader>("Shader/fullscreen.vert",
-                                                   "Shader/bright_pass.frag")),
-      blur_shader_(std::make_unique<Shader>(
-          "Shader/fullscreen.vert", "Shader/gaussian_blur_shader.frag")),
-      luminance_shader_(std::make_unique<Shader>("Shader/fullscreen.vert",
-                                                 "Shader/luminance.frag")),
-      exposure_shader_(std::make_unique<Shader>("Shader/fullscreen.vert",
-                                                "Shader/exposure.frag")),
-      composite_shader_(std::make_unique<Shader>(
-          "Shader/fullscreen.vert", "Shader/post_processing_shader.frag")),
-      ground_fog_shader_(std::make_unique<Shader>("Shader/fullscreen.vert",
-                                                  "Shader/ground_fog.frag")),
-      ground_fog_blur_shader_(std::make_unique<Shader>(
-          "Shader/fullscreen.vert", "Shader/ground_fog_blur.frag")),
-      ground_fog_composite_shader_(std::make_unique<Shader>(
-          "Shader/fullscreen.vert", "Shader/ground_fog_composite.frag")) {
+      bright_pass_shader_(FullscreenShader("bright_pass.frag")),
+      blur_shader_(FullscreenShader("gaussian_blur_shader.frag")),
+      luminance_shader_(FullscreenShader("luminance.frag")),
+      exposure_shader_(FullscreenShader("exposure.frag")),
+      composite_shader_(FullscreenShader("post_processing_shader.frag")),
+      ground_fog_shader_(FullscreenShader("ground_fog.frag")),
+      ground_fog_blur_shader_(FullscreenShader("ground_fog_blur.frag")),
+      ground_fog_composite_shader_(
+          FullscreenShader("ground_fog_composite.frag")) {
   // Shadow maps: one layer per cascade, compared with the depth by the hardware
   // (sampler2DArrayShadow)
-  glGenTextures(1, &shadow_maps_);
   glBindTexture(GL_TEXTURE_2D_ARRAY, shadow_maps_);
   glTexStorage3D(GL_TEXTURE_2D_ARRAY, 1, GL_DEPTH_COMPONENT24, shadow_size_,
                  shadow_size_, kCascadeCount);
@@ -87,7 +82,6 @@ Renderer::Renderer(int width, int height)
                   GL_COMPARE_REF_TO_TEXTURE);
   glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
   glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
-  glGenFramebuffers(1, &shadow_framebuffer_);
   glBindFramebuffer(GL_FRAMEBUFFER, shadow_framebuffer_);
   glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, shadow_maps_,
                             0, 0);
@@ -107,14 +101,6 @@ Renderer::Renderer(int width, int height)
   }
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   CreateTargets();
-}
-
-Renderer::~Renderer() {
-  ReleaseTargets();
-  glDeleteTextures(1, &shadow_maps_);
-  glDeleteFramebuffers(1, &shadow_framebuffer_);
-  glDeleteTextures(2, exposure_textures_);
-  glDeleteFramebuffers(2, exposure_framebuffers_);
 }
 
 void Renderer::CreateTargets() {
@@ -155,19 +141,6 @@ void Renderer::CreateTargets() {
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void Renderer::ReleaseTargets() {
-  glDeleteTextures(1, &hdr_color_);
-  glDeleteTextures(1, &hdr_depth_);
-  glDeleteFramebuffers(1, &hdr_framebuffer_);
-  glDeleteFramebuffers(1, &hdr_color_framebuffer_);
-  glDeleteTextures(2, ground_fog_textures_);
-  glDeleteFramebuffers(2, ground_fog_framebuffers_);
-  glDeleteTextures(2, bloom_textures_);
-  glDeleteFramebuffers(2, bloom_framebuffers_);
-  glDeleteTextures(1, &luminance_texture_);
-  glDeleteFramebuffers(1, &luminance_framebuffer_);
-}
-
 void Renderer::Resize(int new_width, int new_height) {
   if (new_width <= 0 || new_height <= 0 ||
       (new_width == width_ && new_height == height_)) {
@@ -175,7 +148,6 @@ void Renderer::Resize(int new_width, int new_height) {
   }
   width_ = new_width;
   height_ = new_height;
-  ReleaseTargets();
   CreateTargets();
 }
 
@@ -269,12 +241,10 @@ void Renderer::Render(RenderableScene& scene, const RenderSettings& settings,
   BindTexture(0, hdr_color_);
   BindTexture(1, bloom_textures_[0]);
   BindTexture(2, exposure_textures_[exposure_index_]);
-  glUniform1i(composite_shader_->GetUniformLocation("hdrEnabled"),
-              settings.hdr);
-  glUniform1i(composite_shader_->GetUniformLocation("bloomEnabled"),
-              settings.hdr && settings.bloom && !settings.wireframe);
-  glUniform1f(composite_shader_->GetUniformLocation("bloomStrength"),
-              kBloomStrength);
+  composite_shader_->Set("hdrEnabled", settings.hdr);
+  composite_shader_->Set("bloomEnabled",
+                         settings.hdr && settings.bloom && !settings.wireframe);
+  composite_shader_->Set("bloomStrength", kBloomStrength);
   triangle_.Draw();
   for (int unit = 2; unit >= 0; --unit) {
     BindTexture(unit, 0);
@@ -296,8 +266,7 @@ void Renderer::RenderGroundFog() {
   glBindFramebuffer(GL_FRAMEBUFFER, ground_fog_framebuffers_[0]);
   glViewport(0, 0, std::max(width_ / 2, 1), std::max(height_ / 2, 1));
   ground_fog_shader_->Enable();
-  glUniform1i(ground_fog_shader_->GetUniformLocation("steps"),
-              ground_fog_steps_);
+  ground_fog_shader_->Set("steps", ground_fog_steps_);
   triangle_.Draw();
   ground_fog_blur_shader_->Enable();
   GLint direction = ground_fog_blur_shader_->GetUniformLocation("direction");
@@ -349,11 +318,10 @@ void Renderer::PostProcess(const RenderSettings& settings, float time_delta) {
   exposure_shader_->Enable();
   BindTexture(0, luminance_texture_);
   BindTexture(1, exposure_textures_[previous]);
-  glUniform1f(exposure_shader_->GetUniformLocation("timeDelta"), time_delta);
-  glUniform1i(exposure_shader_->GetUniformLocation("reset"), exposure_reset_);
-  glUniform1f(exposure_shader_->GetUniformLocation("key"), kExposureKey);
-  glUniform2f(exposure_shader_->GetUniformLocation("exposureRange"),
-              kMinExposure, kMaxExposure);
+  exposure_shader_->Set("timeDelta", time_delta);
+  exposure_shader_->Set("reset", exposure_reset_);
+  exposure_shader_->Set("key", kExposureKey);
+  exposure_shader_->Set("exposureRange", glm::vec2(kMinExposure, kMaxExposure));
   triangle_.Draw();
   exposure_reset_ = false;
   BindTexture(1, 0);
@@ -369,8 +337,7 @@ void Renderer::PostProcess(const RenderSettings& settings, float time_delta) {
   bright_pass_shader_->Enable();
   BindTexture(0, hdr_color_);
   BindTexture(2, exposure_textures_[exposure_index_]);
-  glUniform1f(bright_pass_shader_->GetUniformLocation("threshold"),
-              kBloomThreshold);
+  bright_pass_shader_->Set("threshold", kBloomThreshold);
   triangle_.Draw();
   BindTexture(2, 0);
   blur_shader_->Enable();

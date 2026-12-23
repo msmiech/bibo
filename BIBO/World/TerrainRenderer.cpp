@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <glm/gtc/type_ptr.hpp>
 
 namespace bibo::world {
 
@@ -14,37 +13,17 @@ TerrainRenderer::TerrainRenderer()
       depth_shader_(std::make_unique<Shader>("Shader/depth_shader.vert",
                                              "Shader/depth_shader.frag")) {}
 
-TerrainRenderer::~TerrainRenderer() {
-  for (auto& entry : chunks_) {
-    Release(entry.second);
-  }
-  for (auto& entry : fading_) {
-    Release(entry.second.old);
-  }
-}
-
-void TerrainRenderer::Release(GpuChunk& chunk) {
-  glDeleteVertexArrays(1, &chunk.vertex_array);
-  GLuint buffers[] = {chunk.vertex_buffer, chunk.index_buffer};
-  glDeleteBuffers(2, buffers);
-}
-
 void TerrainRenderer::Apply(const WorldStreamer::MeshUpdate& update,
                             float time) {
   bool replaced = update.mesh && !update.mesh->Empty();
   // A mesh that was still fading out is gone now, the current one fades out
   // instead (unless it just came, e.g. while loading)
-  auto previous = fading_.find(update.key);
-  if (previous != fading_.end()) {
-    Release(previous->second.old);
-    fading_.erase(previous);
-  }
+  fading_.erase(update.key);
   auto existing = chunks_.find(update.key);
   if (existing != chunks_.end()) {
     if (replaced && existing->second.upload_time < time) {
-      fading_[update.key] = {existing->second, time};
-    } else {
-      Release(existing->second);
+      fading_.emplace(update.key,
+                      FadingChunk{std::move(existing->second), time});
     }
     chunks_.erase(existing);
   }
@@ -57,9 +36,7 @@ void TerrainRenderer::Apply(const WorldStreamer::MeshUpdate& update,
   chunk.lod = mesh.lod;
   chunk.upload_time = time;
   chunk.index_count = static_cast<GLsizei>(mesh.indices.size());
-  glGenVertexArrays(1, &chunk.vertex_array);
   glBindVertexArray(chunk.vertex_array);
-  glGenBuffers(1, &chunk.vertex_buffer);
   glBindBuffer(GL_ARRAY_BUFFER, chunk.vertex_buffer);
   glBufferData(GL_ARRAY_BUFFER, mesh.vertices.size() * sizeof(TerrainVertex),
                mesh.vertices.data(), GL_STATIC_DRAW);
@@ -80,14 +57,13 @@ void TerrainRenderer::Apply(const WorldStreamer::MeshUpdate& update,
       3, 1, GL_UNSIGNED_BYTE, GL_TRUE, stride,
       reinterpret_cast<void*>(offsetof(TerrainVertex, sky_visibility)));
   glEnableVertexAttribArray(3);
-  glGenBuffers(1, &chunk.index_buffer);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, chunk.index_buffer);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER,
                mesh.indices.size() * sizeof(std::uint32_t), mesh.indices.data(),
                GL_STATIC_DRAW);
   glBindVertexArray(0);
   glBindBuffer(GL_ARRAY_BUFFER, 0);
-  chunks_[update.key] = chunk;
+  chunks_.emplace(update.key, std::move(chunk));
 }
 
 bool TerrainRenderer::DrawChunk(const GpuChunk& chunk,
@@ -107,14 +83,10 @@ bool TerrainRenderer::DrawChunk(const GpuChunk& chunk,
 
 int TerrainRenderer::Draw(const scene::ViewFrustum* frustum, float time,
                           glm::vec3 camera) {
-  for (auto it = fading_.begin(); it != fading_.end();) {
-    if (time - it->second.start >= kFadeTime || time < it->second.start) {
-      Release(it->second.old);
-      it = fading_.erase(it);
-    } else {
-      ++it;
-    }
-  }
+  std::erase_if(fading_, [&](const auto& entry) {
+    float start = entry.second.start;
+    return time - start >= kFadeTime || time < start;
+  });
   int drawn = 0;
   drawn_triangles_ = 0;
   shader_->Enable();
@@ -156,10 +128,8 @@ int TerrainRenderer::Draw(const scene::ViewFrustum* frustum, float time,
 
 void TerrainRenderer::DrawShadow(const render::ShadowCascade& cascade) {
   depth_shader_->Enable();
-  glUniformMatrix4fv(depth_shader_->GetUniformLocation("lightSpaceMatrix"), 1,
-                     GL_FALSE, glm::value_ptr(cascade.light_space));
-  glUniformMatrix4fv(depth_shader_->GetUniformLocation("model"), 1, GL_FALSE,
-                     glm::value_ptr(glm::mat4(1.0f)));
+  depth_shader_->Set("lightSpaceMatrix", cascade.light_space);
+  depth_shader_->Set("model", glm::mat4(1.0f));
   for (auto& entry : chunks_) {
     const GpuChunk& chunk = entry.second;
     glm::vec3 center = 0.5f * (chunk.bounds.minimum + chunk.bounds.maximum);

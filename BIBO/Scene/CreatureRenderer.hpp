@@ -9,6 +9,7 @@
 
 #include "../Render/ShadowCascades.hpp"
 #include "../Resources/Shader.hpp"
+#include "../World/InstancedMesh.hpp"
 #include "../World/Vegetation.hpp"
 #include "CreatureMeshes.hpp"
 
@@ -23,9 +24,6 @@ namespace scene {
 class CreatureRenderer {
  public:
   CreatureRenderer();
-  ~CreatureRenderer();
-  CreatureRenderer(const CreatureRenderer&) = delete;
-  CreatureRenderer& operator=(const CreatureRenderer&) = delete;
 
   /**
    * Removes the parts of the last frame
@@ -45,21 +43,16 @@ class CreatureRenderer {
   std::size_t GetPartCount() const;
 
  private:
-  struct GpuMesh {
-    GLuint vertex_array = 0, vertex_buffer = 0, index_buffer = 0;
-    GLsizei index_count = 0;
-    float radius = 0.0f;
-  };
   void Upload();
   void DrawBatches(Shader& program);
 
   std::unique_ptr<Shader> shader_;
   std::unique_ptr<Shader> depth_shader_;
-  std::vector<GpuMesh> meshes_;
+  std::vector<world::InstancedMesh> meshes_;         // per model
   std::vector<std::vector<world::Instance>> parts_;  // per model
   std::vector<world::Instance> staging_;
   std::vector<std::size_t> firsts_;  // of the models in staging
-  GLuint instance_buffer_ = 0;
+  render::GlBuffer instance_buffer_;
   bool uploaded_ = false;
 };
 }  // namespace scene

@@ -2,16 +2,17 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/constants.hpp>
 #include <glm/gtx/rotate_vector.hpp>
 
 #include "../Animation/Skeleton.hpp"
+#include "../Util/Math.hpp"
 #include "CreatureMeshes.hpp"
 
 namespace bibo::scene {
 
+using math::kUp;
+
 namespace {
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
 // Movement (per second): the speeds of the earlier versions, reached smoothly
 // (forward: BearCharacter::kForwardSpeed)
 const float kBackwardSpeed = 7.5f;
@@ -247,7 +248,7 @@ void BearCharacter::Update(float time_delta, const BearInput& input) {
   water_speed_ = std::clamp((water_level_ - last_water_level_) / time_delta,
                             -kMaxWaveSpeed, kMaxWaveSpeed);
   last_water_level_ = water_level_;
-  position_offset_ *= 1.0f - animation::SmoothingFactor(0.15f, time_delta);
+  position_offset_ *= 1.0f - math::SmoothingFactor(0.15f, time_delta);
 
   switch (state_) {
     case State::kControl:
@@ -280,8 +281,8 @@ float BearCharacter::Steer(float time_delta, const BearInput& input,
                        std::clamp(std::abs(speed_) / kForwardSpeed, 0.0f, 1.0f))
             : kSteerRateAir;
     float target_rate = std::clamp(angle / kSteerResponse, -max_rate, max_rate);
-    yaw_rate_ += (target_rate - yaw_rate_) *
-                 animation::SmoothingFactor(0.03f, time_delta);
+    yaw_rate_ +=
+        (target_rate - yaw_rate_) * math::SmoothingFactor(0.03f, time_delta);
     if (std::abs(yaw_rate_ * time_delta) > std::abs(angle)) {
       yaw_rate_ =
           angle / time_delta;  // does not turn past the wanted direction

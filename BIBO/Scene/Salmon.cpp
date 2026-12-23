@@ -2,17 +2,19 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/constants.hpp>
 #include <limits>
 #include <utility>
 
+#include "../Util/Math.hpp"
 #include "../World/WorldGenerator.hpp"
 
 namespace bibo::scene {
 
+using math::kPi;
+using math::kUp;
+using math::Uniform;
+
 namespace {
-const float kPi = glm::pi<float>();
-const glm::vec3 kUp(0.0f, 1.0f, 0.0f);
 // Water that is shallower is not a pool (e.g. a wet edge), a salmon needs this
 // much
 const float kPoolDepth = 0.05f;
@@ -274,11 +276,6 @@ SalmonPools::SalmonPools(std::vector<WaterPool> pools, std::uint32_t seed)
   Reset();
 }
 
-float SalmonPools::Uniform(float from, float to) {
-  return from + (to - from) * static_cast<float>(random_() >> 8) *
-                    (1.0f / 16777216.0f);
-}
-
 void SalmonPools::Reset() {
   random_.seed(seed_);
   next_jump_.assign(pools_.size(), 0.0f);
@@ -294,16 +291,16 @@ std::vector<glm::vec3> SalmonPools::TakeSplashes() {
 void SalmonPools::Splash(glm::vec3 position, float surface, int count) {
   splashes_.emplace_back(position.x, position.z, static_cast<float>(count));
   for (int i = 0; i < count; ++i) {
-    float angle = Uniform(0.0f, 2.0f * kPi);
-    float outwards = Uniform(0.6f, 2.0f);
+    float angle = Uniform(random_, 0.0f, 2.0f * kPi);
+    float outwards = Uniform(random_, 0.6f, 2.0f);
     Droplet droplet;
     droplet.position = glm::vec3(position.x, surface, position.z) +
                        glm::vec3(std::cos(angle), 0.0f, std::sin(angle)) *
-                           Uniform(0.05f, 0.3f);
+                           Uniform(random_, 0.05f, 0.3f);
     droplet.velocity =
-        glm::vec3(std::cos(angle) * outwards, Uniform(2.0f, 4.5f),
+        glm::vec3(std::cos(angle) * outwards, Uniform(random_, 2.0f, 4.5f),
                   std::sin(angle) * outwards);
-    droplet.size = Uniform(0.05f, 0.11f);
+    droplet.size = Uniform(random_, 0.05f, 0.11f);
     droplet.surface = surface - 0.05f;
     droplets_.push_back(droplet);
   }
@@ -327,15 +324,15 @@ void SalmonPools::StartJump(int pool, glm::vec3 bear_center) {
   Jump jump;
   jump.pool = pool;
   jump.start = glm::vec3(spot.x, water.center.y - kEmergeDepth, spot.y);
-  float height = Uniform(2.2f, 3.8f) + kEmergeDepth;
-  float angle = Uniform(0.0f, 2.0f * kPi);
-  float speed = Uniform(0.5f, 1.8f);
+  float height = Uniform(random_, 2.2f, 3.8f) + kEmergeDepth;
+  float angle = Uniform(random_, 0.0f, 2.0f * kPi);
+  float speed = Uniform(random_, 0.5f, 1.8f);
   jump.velocity =
       glm::vec3(std::cos(angle) * speed, std::sqrt(2.0f * kGravity * height),
                 std::sin(angle) * speed);
   jump.duration = 2.0f * jump.velocity.y / kGravity;
-  jump.spin = Uniform(-3.0f, 3.0f);
-  jump.wiggle = Uniform(0.0f, 2.0f * kPi);
+  jump.spin = Uniform(random_, -3.0f, 3.0f);
+  jump.wiggle = Uniform(random_, 0.0f, 2.0f * kPi);
   jumps_.push_back(jump);
   Splash(jump.start, water.center.y, 8);
 }
@@ -383,7 +380,7 @@ int SalmonPools::Update(float time_delta, glm::vec3 bear_center,
         std::ranges::count(jumps_, static_cast<int>(p), &Jump::pool));
     if (next_jump_[p] <= 0.0f && in_air < kMaxJumpsPerPool) {
       StartJump(static_cast<int>(p), bear_center);
-      next_jump_[p] = Uniform(0.6f, 1.6f);
+      next_jump_[p] = Uniform(random_, 0.6f, 1.6f);
     }
   }
 

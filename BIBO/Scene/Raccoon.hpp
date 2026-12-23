@@ -103,7 +103,6 @@ class Raccoon : public Animal, public TalkPartner {
    */
   float GetUpright() const { return rear_; }
   float GetMouthOpen() const { return mouth_; }
-  bool IsTalking() const { return talking_; }
   /**
    * Between its eyes (world space)
    */
@@ -132,7 +131,6 @@ class Raccoon : public Animal, public TalkPartner {
   std::vector<glm::mat4> GetPose() const;
 
  private:
-  float Uniform(float from, float to);
   void SetActivity(Activity next);
   // Walks towards the target, true when it is there (or cannot go on)
   bool Walk(float time_delta, float speed);

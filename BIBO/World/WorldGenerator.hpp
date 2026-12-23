@@ -13,10 +13,6 @@ namespace bibo {
 namespace world {
 struct Box {
   glm::vec3 minimum = glm::vec3(0.0f), maximum = glm::vec3(0.0f);
-  bool Intersects(const Box& other) const {
-    return glm::all(glm::lessThanEqual(minimum, other.maximum)) &&
-           glm::all(glm::lessThanEqual(other.minimum, maximum));
-  }
   bool Contains(glm::vec3 point) const {
     return glm::all(glm::lessThanEqual(minimum, point)) &&
            glm::all(glm::lessThanEqual(point, maximum));

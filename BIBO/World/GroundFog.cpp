@@ -10,11 +10,6 @@ namespace {
 const float kTeleportSpeed = 40.0f;
 // The simulation never catches up more than this at once (e.g. after loading)
 const float kMaxStepTime = 0.25f;
-
-float Smoothstep(float edge0, float edge1, float x) {
-  float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
-  return t * t * (3.0f - 2.0f * t);
-}
 }  // namespace
 
 void GroundFog::Update(float time_delta,
@@ -103,13 +98,13 @@ float GroundFog::Amount(float height, float surroundings, float inland,
   // The mist gathers in the hollows and lies on the low ground and the water
   // close to the coast, the slopes only have a thin veil and the mountain tops
   // stick out of it
-  float hollow = Smoothstep(-3.0f, 6.0f, surroundings - height);
+  float hollow = glm::smoothstep(-3.0f, 6.0f, surroundings - height);
   float above_sea = height - sea_level;
-  float lowland = 1.0f - Smoothstep(8.0f, 40.0f, above_sea);
+  float lowland = 1.0f - glm::smoothstep(8.0f, 40.0f, above_sea);
   float amount = (0.3f + 0.7f * hollow) * (0.35f + 0.65f * lowland);
-  amount *= 1.0f - Smoothstep(45.0f, 65.0f, above_sea);
+  amount *= 1.0f - glm::smoothstep(45.0f, 65.0f, above_sea);
   // Over the sea it thins out a little way from the coast
-  amount *= Smoothstep(-35.0f, -8.0f, inland);
+  amount *= glm::smoothstep(-35.0f, -8.0f, inland);
   return std::clamp(amount, 0.0f, 1.0f);
 }
 

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/matrix_transform.hpp>
 
 namespace bibo::animation {
 
@@ -92,33 +91,6 @@ void Skeleton::ComputeInverseBind() {
   for (std::size_t i = 0; i < bones.size(); ++i) {
     bones[i].inverse_bind = glm::inverse(bind[i]);
   }
-}
-
-glm::quat RotationBetween(glm::vec3 from, glm::vec3 to) {
-  float from_length = glm::length(from), to_length = glm::length(to);
-  if (from_length < 1e-8f || to_length < 1e-8f) {
-    return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-  }
-  from /= from_length;
-  to /= to_length;
-  float cosine = glm::dot(from, to);
-  if (cosine < -0.99999f) {
-    // Opposite directions: half a turn around any perpendicular axis
-    glm::vec3 axis = glm::cross(glm::vec3(1.0f, 0.0f, 0.0f), from);
-    if (glm::dot(axis, axis) < 1e-6f) {
-      axis = glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), from);
-    }
-    return glm::angleAxis(glm::pi<float>(), glm::normalize(axis));
-  }
-  glm::vec3 axis = glm::cross(from, to);
-  return glm::normalize(glm::quat(1.0f + cosine, axis.x, axis.y, axis.z));
-}
-
-float SmoothingFactor(float half_life, float time_delta) {
-  if (half_life <= 0.0f) {
-    return 1.0f;
-  }
-  return 1.0f - std::exp2(-time_delta / half_life);
 }
 
 void SpringPoint::Update(glm::vec3 target, float stiffness, float damping,

@@ -12,6 +12,8 @@ namespace fur {
  * of its color)
  */
 const float kMaxLength = 0.13f;
+// Width of a strand at its root (world units)
+const float kStrandWidth = 0.0075f;
 
 struct SphereCollider {
   glm::vec3 center;

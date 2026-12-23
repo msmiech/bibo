@@ -69,8 +69,8 @@ else()
 	set(ASSIMP_BUILD_ZLIB ON)
 	set(ASSIMP_INJECT_DEBUG_POSTFIX OFF)
 	FetchContent_Declare(assimp
-		URL https://github.com/assimp/assimp/archive/refs/tags/v6.0.5.tar.gz
-		URL_HASH SHA256=edf3749559c2b7d1f758ffb66fc5bec62186221e623b7f2e8969f17ee46ecb6f
+		URL https://github.com/assimp/assimp/archive/refs/tags/v6.0.6.tar.gz
+		URL_HASH SHA256=5f7ed412b76575621df0525a762b31da5874afff352b3a890c6308db4ac7204c
 		PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/PatchAssimp.cmake
 		SYSTEM)
 
@@ -106,16 +106,16 @@ endif()
 
 # stb_image: image loading (header only, replaces DevIL)
 FetchContent_Populate(stb
-	URL https://github.com/nothings/stb/archive/2c980bb59875b0d32144a71867fbdebb2f77cd20.tar.gz
-	URL_HASH SHA256=9a955b1b49a4410088a2e0ee2a9c057c3c907d0c1d75454144cb980aca0ba515
+	URL https://github.com/nothings/stb/archive/21866938dc8288aec83f31bb02e655a0d3847cd7.tar.gz
+	URL_HASH SHA256=53acae7521c3456309e5ca44a738819040e2c458b1a8e808d2950abbea5e146c
 	SOURCE_DIR ${FETCHCONTENT_BASE_DIR}/stb-src)
 add_library(bibo_stb INTERFACE)
 target_include_directories(bibo_stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 
 # miniaudio: plays the music (single file library, only the playback devices are compiled)
 FetchContent_Populate(miniaudio
-	URL https://github.com/mackron/miniaudio/archive/refs/tags/0.11.25.tar.gz
-	URL_HASH SHA256=b900edcffe979816e2560a0580b9b1216d674b4f17fbadeca8f777a7f8ab0274
+	URL https://github.com/mackron/miniaudio/archive/refs/tags/0.11.26.tar.gz
+	URL_HASH SHA256=838ba55a21c9142adf7b76bdc4351e5cd8b7ae128f46b25ec25f94ae9969c600
 	SOURCE_DIR ${FETCHCONTENT_BASE_DIR}/miniaudio-src)
 add_library(bibo_miniaudio STATIC BIBO/Audio/miniaudio.c)
 target_include_directories(bibo_miniaudio SYSTEM PUBLIC ${miniaudio_SOURCE_DIR})
@@ -155,8 +155,8 @@ set(USE_TZCNT OFF)
 set(USE_F16C OFF)
 set(USE_FMADD OFF)
 FetchContent_Declare(JoltPhysics
-	URL https://github.com/jrouwe/JoltPhysics/archive/refs/tags/v5.6.0.tar.gz
-	URL_HASH SHA256=6e069ee0172478cc78182047aac87e5310ba14a67a53348ae14cc37801fd3f8e
+	URL https://github.com/jrouwe/JoltPhysics/archive/refs/tags/v5.7.0.tar.gz
+	URL_HASH SHA256=9a0a405f2375dc4bd9f72486c56e1cbc7794c6a62e42fc48fadea45dfc93dacc
 	SOURCE_SUBDIR Build
 	SYSTEM)
 FetchContent_MakeAvailable(JoltPhysics)
@@ -203,15 +203,19 @@ add_library(bibo_core STATIC
 	BIBO/Audio/SoundEffects.hpp
 	BIBO/Physics/Physics.cpp
 	BIBO/Physics/Physics.hpp
+	BIBO/Render/DebugOutput.cpp
+	BIBO/Render/DebugOutput.hpp
 	BIBO/Render/FrameUniforms.cpp
 	BIBO/Render/FrameUniforms.hpp
+	BIBO/Render/GlObject.hpp
 	BIBO/Render/Renderer.cpp
 	BIBO/Render/Renderer.hpp
 	BIBO/Render/RenderUtil.cpp
 	BIBO/Render/RenderUtil.hpp
 	BIBO/Render/ShadowCascades.cpp
 	BIBO/Render/ShadowCascades.hpp
-	BIBO/Resources/Material.hpp
+	BIBO/Render/TextRenderer.cpp
+	BIBO/Render/TextRenderer.hpp
 	BIBO/Resources/Mesh.cpp
 	BIBO/Resources/Mesh.hpp
 	BIBO/Resources/Model.cpp
@@ -254,6 +258,8 @@ add_library(bibo_core STATIC
 	BIBO/Scene/Events.hpp
 	BIBO/Scene/Fur.cpp
 	BIBO/Scene/Fur.hpp
+	BIBO/Scene/FurDrawing.cpp
+	BIBO/Scene/FurDrawing.hpp
 	BIBO/Scene/FurryModel.cpp
 	BIBO/Scene/FurryModel.hpp
 	BIBO/Scene/FurryRenderer.cpp
@@ -302,6 +308,8 @@ add_library(bibo_core STATIC
 	BIBO/Scene/ViewFrustum.hpp
 	BIBO/Scene/Wildlife.cpp
 	BIBO/Scene/Wildlife.hpp
+	BIBO/UI/Hud.cpp
+	BIBO/UI/Hud.hpp
 	BIBO/UI/Menu.cpp
 	BIBO/UI/Menu.hpp
 	BIBO/Util/Console.hpp
@@ -317,6 +325,8 @@ add_library(bibo_core STATIC
 	BIBO/Util/FrameRecorder.hpp
 	BIBO/Util/Input.cpp
 	BIBO/Util/Input.hpp
+	BIBO/Util/Math.cpp
+	BIBO/Util/Math.hpp
 	BIBO/Util/Settings.cpp
 	BIBO/Util/Settings.hpp
 	BIBO/Util/Util.cpp
@@ -329,6 +339,8 @@ add_library(bibo_core STATIC
 	BIBO/World/GroundFog.hpp
 	BIBO/World/GroundFogRenderer.cpp
 	BIBO/World/GroundFogRenderer.hpp
+	BIBO/World/InstancedMesh.cpp
+	BIBO/World/InstancedMesh.hpp
 	BIBO/World/Landmarks.cpp
 	BIBO/World/Landmarks.hpp
 	BIBO/World/MaterialTextures.cpp
@@ -381,6 +393,7 @@ target_link_libraries(bibo_core PUBLIC
 	glfw
 	glm::glm
 	assimp::assimp
+	Freetype::Freetype
 	Jolt
 	bibo_rmlui_backend
 	bibo_stb
@@ -391,9 +404,7 @@ if(WIN32)
 endif()
 
 add_executable(BIBO BIBO/Main.cpp)
-target_link_libraries(BIBO PRIVATE
-	bibo_core
-	Freetype::Freetype)
+target_link_libraries(BIBO PRIVATE bibo_core)
 
 # Warnings of the code of the game and of the tests (not of the libraries, their headers are SYSTEM headers)
 function(bibo_enable_warnings target)
@@ -419,9 +430,15 @@ endif()
 
 # The game loads its assets relative to the working directory, so they are copied next to the executable. By a target of its
 # own that runs in every build: the POST_BUILD commands of BIBO only run when it is linked again, not when only a shader changed.
-# Of the Model folder only the scene, the bear and the credits are needed, the other files are the sources of the models (~100 MB).
-set(BIBO_ASSET_DIRS Font Icon Shader Texture UI)
-set(BIBO_MODEL_FILES Model/readme.txt Model/SnowTerrain/track1.dae Model/BearCub/BearCub.glb)
+# Of the Model and Texture folders only the files that the game loads (and the credits of the models) are needed, the other files
+# are the sources of the models (~100 MB) and textures that only the tests read.
+set(BIBO_ASSET_DIRS Font Icon Shader UI)
+set(BIBO_ASSET_FILES
+	Model/readme.txt
+	Model/SnowTerrain/track1.dae
+	Model/BearCub/BearCub.glb
+	Texture/wood16.jpg
+	Texture/wood16n.jpg)
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.26)
 	set(BIBO_COPY_DIRECTORY copy_directory_if_different)
 else()
@@ -433,13 +450,13 @@ foreach(asset_dir IN LISTS BIBO_ASSET_DIRS)
 		COMMAND ${CMAKE_COMMAND} -E ${BIBO_COPY_DIRECTORY}
 			${CMAKE_CURRENT_SOURCE_DIR}/${asset_dir} $<TARGET_FILE_DIR:BIBO>/${asset_dir})
 endforeach()
-foreach(model_file IN LISTS BIBO_MODEL_FILES)
-	cmake_path(GET model_file PARENT_PATH model_dir)
+foreach(asset_file IN LISTS BIBO_ASSET_FILES)
+	cmake_path(GET asset_file PARENT_PATH asset_dir)
 	list(APPEND BIBO_COPY_COMMANDS
-		COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:BIBO>/${model_dir}
+		COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:BIBO>/${asset_dir}
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
-			${CMAKE_CURRENT_SOURCE_DIR}/${model_file} $<TARGET_FILE_DIR:BIBO>/${model_dir})
-	install(FILES ${model_file} DESTINATION ${model_dir})
+			${CMAKE_CURRENT_SOURCE_DIR}/${asset_file} $<TARGET_FILE_DIR:BIBO>/${asset_dir})
+	install(FILES ${asset_file} DESTINATION ${asset_dir})
 endforeach()
 add_custom_target(bibo_assets ALL
 	${BIBO_COPY_COMMANDS}

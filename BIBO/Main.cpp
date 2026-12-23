@@ -1,12 +1,9 @@
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
-#include <ft2build.h>
 
 #include <algorithm>
-#include <cstdio>
 #include <cstdlib>
 #include <iostream>
-#include <map>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -15,7 +12,10 @@
 
 #include "Audio/MusicPlayer.hpp"
 #include "Physics/Physics.hpp"
+#include "Render/DebugOutput.hpp"
+#include "Render/TextRenderer.hpp"
 #include "Scene/Scene.hpp"
+#include "UI/Hud.hpp"
 #include "UI/Menu.hpp"
 #include "Util/Console.hpp"
 #include "Util/DemoScript.hpp"
@@ -24,7 +24,6 @@
 #include "Util/FrameRecorder.hpp"
 #include "Util/Input.hpp"
 #include "Util/Settings.hpp"
-#include FT_FREETYPE_H
 
 namespace audio = bibo::audio;
 namespace display = bibo::display;
@@ -42,22 +41,18 @@ using bibo::kWindowed;
 using bibo::Settings;
 using bibo::Shader;
 using bibo::scene::AnimalEvent;
-using bibo::scene::Dialog;
 using bibo::scene::RaceQuest;
 using bibo::scene::SalmonQuest;
 using bibo::scene::Scene;
 using bibo::scene::SceneEvent;
 using bibo::scene::SceneRenderer;
 using bibo::scene::StonesQuest;
-using glm::ivec2;
-using glm::mat4;
-using glm::ortho;
+using glm::vec2;
 using glm::vec3;
 using std::cerr;
 using std::cout;
 using std::endl;
 using std::make_unique;
-using std::map;
 using std::string;
 using std::stringstream;
 using std::to_string;
@@ -69,20 +64,14 @@ unique_ptr<physics::PhysicsWorld> physics_world;
 void Initialize();
 void Init(GLFWwindow* window);
 void InitPhysics();
-void InitTextRendering();
-void UpdateTextProjection();
-void InitFreeType();
 void InitMenu();
 void TextRendering();
-void InitDebug();
 void Cleanup();
 void Draw();
 void Update(float time_delta);
 void GameLoop();
 void PlayDemoFrame(int frame);
-void RenderText(Shader* shader, const string& text, GLfloat x, GLfloat y,
-                GLfloat scale, vec3 color);
-void ResizeScreenBuffers();
+void ShowMessage(const string& text, float seconds = 3.0f);
 render::RenderSettings CurrentRenderSettings();
 void ApplyGraphicsSettings();
 bool PauseGame();
@@ -94,8 +83,7 @@ void UpdateHud();
 void OnMenuAction(ui::MenuAction action);
 void KeyCallback(GLFWwindow* window, int key, int scancode, int action,
                  int mods);
-void FKeyCallback(GLFWwindow* window, int key, int scancode, int action,
-                  int mode);
+void HandleFKey(int key);
 void FramebufferSizeCallback(GLFWwindow* window, int width, int height);
 void WindowFocusCallback(GLFWwindow* window, int focused);
 void JoystickCallback(int joystick, int event);
@@ -131,7 +119,6 @@ unique_ptr<ui::Menu> menu;
 unique_ptr<input::Input> controls;
 
 unique_ptr<Shader> main_shader;
-unique_ptr<Shader> text_shader;
 
 unique_ptr<Scene> game_scene;
 // The music and the sounds (not while recording: the game runs faster or slower
@@ -153,18 +140,10 @@ __declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;  // NOLINT
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;    // NOLINT
 }
 #endif
-// Based on:
-// http://learnopengl.com/code_viewer.php?code=in-practice/text_rendering Holds
-// all state information relevant to a character as loaded using FreeType
-struct Character {
-  GLuint texture_id;  // ID handle of the glyph texture
-  ivec2 size;         // Size of glyph
-  ivec2 bearing;      // Offset from baseline to left/top of glyph
-  GLuint advance;     // Horizontal offset to advance to next glyph
-};
-map<GLchar, Character> characters;
-GLuint text_vao;
-GLuint text_vbo;
+// The help, the frame time and the messages
+unique_ptr<render::TextRenderer> text_renderer;
+// What the quests show in this frame
+ui::Hud hud;
 string last_message = "";
 float message_time_left = 0;
 
@@ -219,28 +198,18 @@ int main(int argc, char** argv) {
 
   if (arguments.size() >= 2) {
     cout << "You are running" << endl;
-
     if ((stringstream(arguments[0]) >> settings.width).fail() ||
         settings.width <= 0) {
-      cerr << "ERROR: Could not parse first element, try again!" << endl;
-      util::Pause();
-      exit(EXIT_FAILURE);
+      util::FatalError("Could not parse first element, try again!");
     }
-
     if ((stringstream(arguments[1]) >> settings.height).fail() ||
         settings.height <= 0) {
-      cerr << "ERROR: Could not parse second element, try again!" << endl;
-      util::Pause();
-      exit(EXIT_FAILURE);
+      util::FatalError("Could not parse second element, try again!");
     }
-
     if (arguments.size() >= 3) {
       bool fullscreen;
       if ((stringstream(arguments[2]) >> fullscreen).fail()) {
-        cerr << "ERROR: Could not parse third command-line-arg, try again!"
-             << endl;
-        util::Pause();
-        exit(EXIT_FAILURE);
+        util::FatalError("Could not parse third command-line-arg, try again!");
       }
       settings.window_mode = fullscreen ? kFullscreen : kWindowed;
     }
@@ -278,16 +247,13 @@ int main(int argc, char** argv) {
 
 void Initialize() {
   if (!glfwInit()) {
-    cerr << "ERROR: Could not init glfw." << endl;
-    util::Pause();
-    exit(EXIT_FAILURE);
+    util::FatalError("Could not init glfw.");
   }
 
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
 #ifndef NDEBUG
-  // Debug output (see InitDebug), the extra checks of a debug context can slow
-  // down the driver
+  // For render::EnableDebugOutput
   glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GL_TRUE);
 #endif
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
@@ -296,13 +262,10 @@ void Initialize() {
   window = display::CreateWindow(settings.window_mode, settings.width,
                                  settings.height, "BIBO Project");
 
-  if (!window)  // window == nullptr
-  {
-    cerr << "ERROR: Could not create a window with an OpenGL 4.3 core context"
-         << endl;
+  if (!window) {
     glfwTerminate();
-    util::Pause();
-    exit(EXIT_FAILURE);
+    util::FatalError(
+        "Could not create a window with an OpenGL 4.3 core context");
   }
   display::SetWindowIcon(window, "Icon/bibo.png");
   // The framebuffer can be smaller than requested (e.g. limited to the screen)
@@ -358,11 +321,10 @@ void Initialize() {
   }
 #endif
   if (glew_status != GLEW_OK) {
-    cerr << "ERROR: Could not load glew: " << glewGetErrorString(glew_status)
-         << endl;
     glfwTerminate();
-    util::Pause();
-    exit(EXIT_FAILURE);
+    util::FatalError(
+        string("Could not load glew: ") +
+        reinterpret_cast<const char*>(glewGetErrorString(glew_status)));
   }
   if (glewIsSupported("GL_VERSION_4_3")) {
     cout << "GLEW: OpenGL Version 4.3 is supported!" << endl;
@@ -370,88 +332,13 @@ void Initialize() {
     cerr << "GLEW: OpenGL Version is below 4.3! :(" << endl;
   }
 
-  InitDebug();
+#ifndef NDEBUG
+  render::EnableDebugOutput();
+#endif
 
   InitPhysics();
 
   Init(window);
-}
-
-#ifndef NDEBUG
-namespace {
-const char* DebugSourceName(GLenum source) {
-  switch (source) {
-    case GL_DEBUG_SOURCE_API:
-      return "API";
-    case GL_DEBUG_SOURCE_WINDOW_SYSTEM:
-      return "Window System";
-    case GL_DEBUG_SOURCE_SHADER_COMPILER:
-      return "Shader Compiler";
-    case GL_DEBUG_SOURCE_THIRD_PARTY:
-      return "Third Party";
-    case GL_DEBUG_SOURCE_APPLICATION:
-      return "Application";
-    default:
-      return "Other";
-  }
-}
-
-const char* DebugTypeName(GLenum type) {
-  switch (type) {
-    case GL_DEBUG_TYPE_ERROR:
-      return "Error";
-    case GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR:
-      return "Deprecated Behavior";
-    case GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR:
-      return "Undefined Behavior";
-    case GL_DEBUG_TYPE_PORTABILITY:
-      return "Portability";
-    case GL_DEBUG_TYPE_PERFORMANCE:
-      return "Performance";
-    default:
-      return "Other";
-  }
-}
-
-const char* DebugSeverityName(GLenum severity) {
-  switch (severity) {
-    case GL_DEBUG_SEVERITY_HIGH:
-      return "High";
-    case GL_DEBUG_SEVERITY_MEDIUM:
-      return "Medium";
-    case GL_DEBUG_SEVERITY_LOW:
-      return "Low";
-    default:
-      return "Unknown";
-  }
-}
-
-void GLAPIENTRY DebugCallback(GLenum source, GLenum type, GLuint id,
-                              GLenum severity, GLsizei, const GLchar* message,
-                              const void*) {
-  // Notifications come e.g. where the driver keeps a buffer, for every chunk of
-  // the streamed world
-  if (severity == GL_DEBUG_SEVERITY_NOTIFICATION) {
-    return;
-  }
-  cout << "OpenGL DEBUG: " << message
-       << " [Source = " << DebugSourceName(source)
-       << ", Type = " << DebugTypeName(type)
-       << ", Severity = " << DebugSeverityName(severity) << ", ID = " << id
-       << "]" << endl;
-}
-}  // namespace
-#endif
-
-void InitDebug() {
-#ifndef NDEBUG
-  // Core in OpenGL 4.3, which the game needs. Synchronous: the callback runs
-  // right where the error happens.
-  if (glDebugMessageCallback != nullptr) {
-    glDebugMessageCallback(DebugCallback, nullptr);
-    glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
-  }
-#endif
 }
 
 void InitShaders() {
@@ -461,15 +348,13 @@ void InitShaders() {
   cout << "Main shader..." << endl;
   main_shader =
       make_unique<Shader>("Shader/main_shader.vert", "Shader/main_shader.frag");
-  cout << "Text shader..." << endl;
-  text_shader =
-      make_unique<Shader>("Shader/text_shader.vert", "Shader/text_shader.frag");
+  cout << "Text renderer (FreeType)..." << endl;
+  text_renderer = make_unique<render::TextRenderer>();
+  text_renderer->Resize(window_width, window_height);
 
   main_shader->Enable();
-  glUniform1i(main_shader->GetUniformLocation("colorTextureSampler"),
-              render::texture_unit::kColor);
-  glUniform1i(main_shader->GetUniformLocation("normalMap"),
-              render::texture_unit::kNormalMap);
+  main_shader->Set("colorTextureSampler", render::texture_unit::kColor);
+  main_shader->Set("normalMap", render::texture_unit::kNormalMap);
 
   cout << "Renderer (shadow maps, HDR, bloom)..." << endl;
   renderer = make_unique<render::Renderer>(window_width, window_height);
@@ -481,7 +366,6 @@ void Init(GLFWwindow* window) {
   controls = make_unique<input::Input>(window);
 
   InitShaders();
-  InitTextRendering();
 
   cout << "Loading assets from files via assimp and setting up scene..."
        << endl;
@@ -591,51 +475,6 @@ void RestartGame() {
   ResumeGame();
 }
 
-// Based on:
-// http://learnopengl.com/code_viewer.php?code=in-practice/text_rendering
-void InitTextRendering() {
-  cout << "Initializing FreeType..." << endl;
-  // Set OpenGL options
-  glEnable(GL_CULL_FACE);
-  glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-  UpdateTextProjection();
-
-  InitFreeType();
-
-  glGenVertexArrays(1, &text_vao);
-  glGenBuffers(1, &text_vbo);
-  glBindVertexArray(text_vao);
-  glBindBuffer(GL_ARRAY_BUFFER, text_vbo);
-  glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * 6 * 4, 0, GL_DYNAMIC_DRAW);
-  glEnableVertexAttribArray(0);
-  glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), nullptr);
-  glBindBuffer(GL_ARRAY_BUFFER, 0);
-  glBindVertexArray(0);
-
-  glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-  glDisable(GL_CULL_FACE);
-  glDisable(GL_BLEND);
-}
-
-// Text is positioned in pixels, (0, 0) is the bottom left corner of the window
-void UpdateTextProjection() {
-  mat4 text_projection_matrix =
-      ortho(0.0f, static_cast<GLfloat>(window_width), 0.0f,
-            static_cast<GLfloat>(window_height));
-  text_shader->Enable();
-  glUniformMatrix4fv(text_shader->GetUniformLocation("projection"), 1, GL_FALSE,
-                     value_ptr(text_projection_matrix));
-}
-
-// The render targets of the renderer have the size of the window, so they are
-// reallocated when it changes
-void ResizeScreenBuffers() {
-  renderer->Resize(window_width, window_height);
-  UpdateTextProjection();
-}
-
 void FramebufferSizeCallback(GLFWwindow* window, int width, int height) {
   if (width <= 0 || height <= 0) {
     return;  // minimized
@@ -643,7 +482,9 @@ void FramebufferSizeCallback(GLFWwindow* window, int width, int height) {
   window_width = width;
   window_height = height;
   if (game_scene) {
-    ResizeScreenBuffers();
+    // The render targets have the size of the window
+    renderer->Resize(width, height);
+    text_renderer->Resize(width, height);
     game_scene->SetViewportSize(width, height);
   }
   if (menu) {
@@ -703,7 +544,9 @@ void KeyCallback(GLFWwindow* window, int key, int scancode, int action,
   }
 
   if (game_state == kPlaying) {
-    FKeyCallback(window, key, scancode, action, mods);
+    if (action == GLFW_PRESS) {
+      HandleFKey(key);
+    }
   } else {
     menu->OnKey(key, action, mods);
   }
@@ -762,20 +605,19 @@ void GameLoop() {
       vector<SceneEvent> events = game_scene->TakeEvents();
       for (const SceneEvent& event : events) {
         if (event == SceneEvent(SalmonQuest::Event::kEaten)) {
-          last_message = "A salmon for Mishka's quest! +" +
-                         to_string(SalmonQuest::kSalmonPoints) + " points (" +
-                         to_string(game_scene->GetSalmonEaten()) + "/" +
-                         to_string(game_scene->GetPoolCount()) + ")";
-          message_time_left = 3;
+          ShowMessage("A salmon for Mishka's quest! +" +
+                      to_string(SalmonQuest::kSalmonPoints) + " points (" +
+                      to_string(game_scene->GetSalmonEaten()) + "/" +
+                      to_string(game_scene->GetPoolCount()) + ")");
         } else if (event == SceneEvent(StonesQuest::Event::kArrived)) {
-          last_message =
+          ShowMessage(
               "You found the stone circle! Inspect the flat stone in the "
-              "middle.";
-          message_time_left = 4;
+              "middle.",
+              4.0f);
         } else if (event == SceneEvent(StonesQuest::Event::kInspected)) {
-          last_message = string("Go back and tell ") + StonesQuest::kSpeaker +
-                         " what is happening at the stones.";
-          message_time_left = 4;
+          ShowMessage(string("Go back and tell ") + StonesQuest::kSpeaker +
+                          " what is happening at the stones.",
+                      4.0f);
         }
       }
       PlaySounds(events);
@@ -927,166 +769,32 @@ void PlaySounds(const vector<SceneEvent>& events) {
 }
 
 /**
- * @return The conversation that is shown: with the beaver, Mishka, Chonk or at
- * the stones (a real conversation before a line in passing)
+ * What the quests show, on the HUD of the menu or (without it) as plain text
  */
-const Dialog& ShownDialog() { return game_scene->GetQuests().GetShownDialog(); }
-
-/**
- * @return What the button does near an animal (or the flat stone), empty if
- * there is nothing to talk to
- */
-string TalkPrompt() { return game_scene->GetQuests().GetTalkPrompt(); }
-
-/**
- * @return Where the goal of the stones quest is: how far and an arrow in its
- * direction, seen from the camera
- */
-string ObjectiveWay() {
+void UpdateHud() {
   const StonesQuest& stones = game_scene->GetStonesQuest();
-  vec3 goal = stones.GetStage() == StonesQuest::Stage::kReturning
-                  ? game_scene->GetActors().GetChonk().GetPosition()
-                  : game_scene->GetActors().GetStoneCircle().GetPosition();
-  vec3 offset = goal - game_scene->GetBear().GetPosition();
-  offset.y = 0.0f;
-  float distance = length(offset);
-  if (distance < 3.0f) {
-    return "";
-  }
-  vec3 forward = game_scene->GetCamera().GetForward();
-  forward.y = 0.0f;
-  forward =
-      length(forward) > 1e-4f ? normalize(forward) : vec3(0.0f, 0.0f, -1.0f);
-  vec3 right(-forward.z, 0.0f, forward.x);
-  // Clockwise from ahead: up, up right, right, ...
-  float angle = std::atan2(dot(offset, right), dot(offset, forward));
-  const char* const arrows[] = {"\u2191", "\u2197", "\u2192", "\u2198",
-                                "\u2193", "\u2199", "\u2190", "\u2196"};
-  int sector =
-      static_cast<int>(std::floor(angle / (glm::pi<float>() / 4.0f) + 0.5f));
-  sector = ((sector % 8) + 8) % 8;
-  return string(arrows[sector]) + "  " +
-         to_string(static_cast<int>(std::round(distance))) + " m";
+  const vec3 goal =
+      stones.GetStage() == StonesQuest::Stage::kReturning
+          ? game_scene->GetActors().GetChonk().GetPosition()
+          : game_scene->GetActors().GetStoneCircle().GetPosition();
+  hud = ui::BuildHud({.race = game_scene->GetRaceQuest(),
+                      .fishing = game_scene->GetSalmonQuest(),
+                      .stones = stones,
+                      .dialog = game_scene->GetQuests().GetShownDialog(),
+                      .prompt = game_scene->GetQuests().GetTalkPrompt(),
+                      .way_to_goal = goal - game_scene->GetBear().GetPosition(),
+                      .camera_forward = game_scene->GetCamera().GetForward(),
+                      .gamepad = controls->HasGamepad()});
+  hud.visible = game_state != kMainMenu;
+  menu->SetHud(hud);
 }
 
 /**
- * The quests on the HUD: what the player can do near the beaver or Mishka, the
- * conversation, the countdown, the race, fishing and their results
+ * A line at the bottom of the window for a while
  */
-void UpdateHud() {
-  ui::Hud hud;
-  hud.visible = game_state != kMainMenu;
-  const RaceQuest& quest = game_scene->GetRaceQuest();
-  const SalmonQuest& fishing = game_scene->GetSalmonQuest();
-  const Dialog& dialog = ShownDialog();
-  bool gamepad = controls->HasGamepad();
-  const StonesQuest& stones = game_scene->GetStonesQuest();
-  hud.prompt = TalkPrompt();
-  if (!hud.prompt.empty()) {
-    hud.prompt_key = gamepad ? "X" : "E";
-  }
-  hud.objective = stones.GetObjective();
-  if (!hud.objective.empty()) {
-    hud.objective_detail = ObjectiveWay();
-  }
-  if (dialog.IsOpen()) {
-    hud.speaker = dialog.GetSpeaker();
-    hud.text = dialog.GetText();
-    hud.can_continue = dialog.CanContinue();
-    hud.continue_key = gamepad ? "A" : "E";
-    if (dialog.IsChoosing()) {
-      hud.choices = dialog.GetChoices();
-      hud.selected_choice = dialog.GetSelectedChoice();
-    }
-  }
-  int countdown = quest.GetCountdownNumber();
-  if (countdown >= 0) {
-    hud.countdown = countdown > 0 ? to_string(countdown) : "GO!";
-  }
-  if (quest.GetStage() == RaceQuest::Stage::kRacing) {
-    hud.racing = true;
-    hud.race_time = RaceQuest::FormatTime(quest.GetRaceTime());
-    hud.checkpoints = to_string(quest.GetCheckpointsPassed()) + "/" +
-                      to_string(quest.GetCheckpointCount());
-    hud.time_limit =
-        to_string(static_cast<int>(RaceQuest::kTimeLimit) / 60) + " min";
-  }
-  if (fishing.IsActive()) {
-    hud.fishing = true;
-    hud.fishing_time = RaceQuest::FormatTime(fishing.GetTime());
-    hud.salmon = to_string(fishing.GetEatenCount()) + "/" +
-                 to_string(fishing.GetPoolCount());
-    hud.score = to_string(fishing.GetScore());
-  }
-  const float banner_time = 6.0f;
-  bool fishing_result = fishing.GetStage() == SalmonQuest::Stage::kIdle &&
-                        fishing.GetOutcome() != SalmonQuest::Outcome::kNone &&
-                        fishing.GetOutcomeAge() < banner_time &&
-                        (quest.GetOutcome() == RaceQuest::Outcome::kNone ||
-                         fishing.GetOutcomeAge() < quest.GetOutcomeAge());
-  if (fishing_result) {
-    const string again =
-        string("Talk to ") + SalmonQuest::kSpeaker + " to go fishing again.";
-    if (fishing.GetOutcome() == SalmonQuest::Outcome::kCompleted) {
-      hud.banner = "Fishing complete!";
-      hud.banner_success = true;
-      hud.banner_detail =
-          to_string(fishing.GetScore()) + " points in " +
-          RaceQuest::FormatTime(fishing.GetTime()) +
-          (fishing.IsNewBest()
-               ? (fishing.GetCompletions() > 1 ? "  -  a new best time!" : "")
-               : "  -  best: " + RaceQuest::FormatTime(fishing.GetBestTime()));
-    } else {
-      hud.banner = "Stopped fishing";
-      hud.banner_detail = to_string(fishing.GetScore()) + " points. " + again;
-    }
-  } else if (stones.GetStage() == StonesQuest::Stage::kIdle &&
-             stones.GetOutcome() != StonesQuest::Outcome::kNone &&
-             stones.GetOutcomeAge() < banner_time &&
-             (quest.GetOutcome() == RaceQuest::Outcome::kNone ||
-              stones.GetOutcomeAge() < quest.GetOutcomeAge())) {
-    if (stones.GetOutcome() == StonesQuest::Outcome::kCompleted) {
-      hud.banner = "Quest complete!";
-      hud.banner_success = true;
-      hud.banner_detail = stones.GetReport() == StonesQuest::Report::kTruth
-                              ? "Chonk found its long lost snack stash"
-                              : "Chonk will go and see for itself";
-    } else {
-      hud.banner = "Stopped exploring";
-      hud.banner_detail = string("Talk to ") + StonesQuest::kSpeaker +
-                          " to go to the stones again.";
-    }
-  } else if (quest.GetStage() == RaceQuest::Stage::kIdle &&
-             quest.GetOutcomeAge() < banner_time) {
-    const string again =
-        string("Talk to ") + RaceQuest::kSpeaker + " to try again.";
-    switch (quest.GetOutcome()) {
-      case RaceQuest::Outcome::kCompleted:
-        hud.banner = "Race complete!";
-        hud.banner_success = true;
-        hud.banner_detail =
-            "Your time: " + RaceQuest::FormatTime(quest.GetRaceTime()) +
-            (quest.IsNewBest()
-                 ? (quest.GetCompletions() > 1 ? "  -  a new best time!" : "")
-                 : "  -  best: " + RaceQuest::FormatTime(quest.GetBestTime()));
-        break;
-      case RaceQuest::Outcome::kTooSlow:
-        hud.banner = "Race failed";
-        hud.banner_detail = "Out of time. " + again;
-        break;
-      case RaceQuest::Outcome::kLeftTrack:
-        hud.banner = "Race failed";
-        hud.banner_detail = "You left the track. " + again;
-        break;
-      case RaceQuest::Outcome::kFellIntoWater:
-        hud.banner = "Race failed";
-        hud.banner_detail = "You fell into the water. " + again;
-        break;
-      case RaceQuest::Outcome::kNone:
-        break;
-    }
-  }
-  menu->SetHud(hud);
+void ShowMessage(const string& text, float seconds) {
+  last_message = text;
+  message_time_left = seconds;
 }
 
 /**
@@ -1117,16 +825,15 @@ void HandleGamepad() {
 
 void JoystickCallback(int joystick, int event) {
   if (event == GLFW_CONNECTED) {
-    const char* name = glfwGetJoystickName(joystick);
-    last_message = glfwJoystickIsGamepad(joystick)
-                       ? string("Gamepad connected: ") + (name ? name : "")
-                       : string("Controller without a gamepad mapping: ") +
-                             (name ? name : "") + " (add it to " +
-                             input::Input::kMappingsFile + ")";
-    message_time_left = 4;
+    const char* joystick_name = glfwGetJoystickName(joystick);
+    const string name = joystick_name ? joystick_name : "";
+    ShowMessage(glfwJoystickIsGamepad(joystick)
+                    ? "Gamepad connected: " + name
+                    : "Controller without a gamepad mapping: " + name +
+                          " (add it to " + input::Input::kMappingsFile + ")",
+                4.0f);
   } else if (event == GLFW_DISCONNECTED) {
-    last_message = "Gamepad disconnected";
-    message_time_left = 4;
+    ShowMessage("Gamepad disconnected", 4.0f);
     PauseUnattendedGame();  // e.g. the battery is empty
   }
 }
@@ -1164,14 +871,7 @@ void Cleanup() {
   music.reset();
   game_scene.reset();
   renderer.reset();
-  // The glyphs and the quad of the text
-  for (const auto& [c, glyph] : characters) {
-    glDeleteTextures(1, &glyph.texture_id);
-  }
-  characters.clear();
-  glDeleteBuffers(1, &text_vbo);
-  glDeleteVertexArrays(1, &text_vao);
-  text_shader.reset();
+  text_renderer.reset();
   main_shader.reset();
   // The scene (and the character controller of the bear) must be released
   // before the physics world
@@ -1183,91 +883,45 @@ void InitPhysics() {
   physics_world = make_unique<physics::PhysicsWorld>();
 }
 
-// Based on
-// http://learnopengl.com/code_viewer.php?code=in-practice/text_rendering
-void InitFreeType() {
-  FT_Library ft;
-  if (FT_Init_FreeType(&ft)) {
-    cout << "ERROR: Could not initialize FreeType" << endl;
-    return;
-  }
-  // Without the font the game still runs, just without the HUD text
-  FT_Face face;
-  if (FT_New_Face(ft, "Font/DejaVuSans.ttf", 0, &face)) {
-    cout << "ERROR: Could not load the font" << endl;
-    FT_Done_FreeType(ft);
-    return;
-  }
-  FT_Set_Pixel_Sizes(face, 0, 48);
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);  // the glyphs have 1 byte per pixel
-
-  // A texture for each ASCII character
-  for (GLubyte c = 0; c < 128; c++) {
-    if (FT_Load_Char(face, c, FT_LOAD_RENDER)) {
-      cout << "ERROR: Could not load the glyph " << static_cast<int>(c) << endl;
-      continue;
-    }
-    const FT_GlyphSlot glyph = face->glyph;
-    GLuint texture;
-    glGenTextures(1, &texture);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RED, glyph->bitmap.width,
-                 glyph->bitmap.rows, 0, GL_RED, GL_UNSIGNED_BYTE,
-                 glyph->bitmap.buffer);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    characters.emplace(
-        c, Character{texture, ivec2(glyph->bitmap.width, glyph->bitmap.rows),
-                     ivec2(glyph->bitmap_left, glyph->bitmap_top),
-                     static_cast<GLuint>(glyph->advance.x)});
-  }
-  glBindTexture(GL_TEXTURE_2D, 0);
-  FT_Done_Face(face);
-  FT_Done_FreeType(ft);
+/**
+ * @param position Where the line begins, in parts of the window from the bottom
+ * left corner
+ */
+void DrawText(const string& text, vec2 position, float scale, vec3 color) {
+  text_renderer->Draw(text, position * vec2(window_width, window_height), scale,
+                      color);
 }
 
-void RenderText(Shader* shader, const string& text, GLfloat x, GLfloat y,
-                GLfloat scale, vec3 color) {
-  glEnable(GL_CULL_FACE);
-  glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-  glDisable(GL_DEPTH_TEST);  // the text is always in front of the scene
-  shader->Enable();
-  glUniform3f(shader->GetUniformLocation("textColor"), color.x, color.y,
-              color.z);
-  glActiveTexture(GL_TEXTURE0);
-  glBindVertexArray(text_vao);
-  for (char c : text) {
-    auto glyph = characters.find(c);
-    if (glyph == characters.end()) {
-      continue;  // e.g. non-ASCII characters in the name of a gamepad
+/**
+ * The quests without the HUD document (e.g. missing UI folder)
+ */
+void DrawPlainHud() {
+  const vec3 color(0.95f, 0.85f, 0.4f);
+  if (!hud.speaker.empty()) {
+    DrawText(hud.speaker + ": " + hud.text, vec2(0.1f, 0.3f), 0.4f, color);
+    string choices;
+    for (std::size_t i = 0; i < hud.choices.size(); ++i) {
+      bool selected = static_cast<int>(i) == hud.selected_choice;
+      choices +=
+          (selected ? "[" : " ") + hud.choices[i] + (selected ? "]  " : "   ");
     }
-    const Character& ch = glyph->second;
-    GLfloat left = x + ch.bearing.x * scale;
-    GLfloat bottom = y - (ch.size.y - ch.bearing.y) * scale;
-    GLfloat right = left + ch.size.x * scale;
-    GLfloat top = bottom + ch.size.y * scale;
-    // Two triangles: x, y, u, v
-    GLfloat vertices[6][4] = {
-        {left, top, 0.0f, 0.0f},     {left, bottom, 0.0f, 1.0f},
-        {right, bottom, 1.0f, 1.0f}, {left, top, 0.0f, 0.0f},
-        {right, bottom, 1.0f, 1.0f}, {right, top, 1.0f, 0.0f}};
-    glBindTexture(GL_TEXTURE_2D, ch.texture_id);
-    glBindBuffer(GL_ARRAY_BUFFER, text_vbo);
-    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glDrawArrays(GL_TRIANGLES, 0, 6);
-    // On to the next glyph (the advance is in 1/64 pixels)
-    x += (ch.advance >> 6) * scale;
+    DrawText(choices, vec2(0.1f, 0.25f), 0.45f, color);
+  } else if (!hud.prompt.empty()) {
+    DrawText(hud.prompt_key + ": " + hud.prompt, vec2(0.1f, 0.3f), 0.45f,
+             color);
   }
-  glBindVertexArray(0);
-  glBindTexture(GL_TEXTURE_2D, 0);
-
-  glDisable(GL_CULL_FACE);
-  glDisable(GL_BLEND);
-  glEnable(GL_DEPTH_TEST);
+  const vec2 progress(0.1f, 0.2f);  // only one quest is on at a time
+  DrawText(hud.objective, progress, 0.5f, color);
+  if (hud.fishing) {
+    DrawText(hud.fishing_time + "   Salmon: " + hud.salmon +
+                 "   Score: " + hud.score,
+             progress, 0.5f, color);
+  }
+  if (hud.racing) {
+    DrawText(hud.race_time + "   Checkpoints: " + hud.checkpoints, progress,
+             0.5f, color);
+  }
+  DrawText(hud.countdown, vec2(0.5f), 1.5f, color);
 }
 
 void TextRendering() {
@@ -1284,28 +938,23 @@ void TextRendering() {
         "Mishka at the largest pool wants you to go fishing",
         "Chonk the raccoon at the trailhead wonders about the standing stones"};
     // A line per tenth of the window, below the frame time
-    for (int line = 0; line < 7; ++line) {
-      RenderText(text_shader.get(), help[line], window_width / 10.f,
-                 window_height - (2.f + line) * window_height / 10.f, 0.6f,
-                 vec3(0.5, 0.8f, 0.2f));
+    float y = 0.8f;
+    for (const char* line : help) {
+      DrawText(line, vec2(0.1f, y), 0.6f, vec3(0.5f, 0.8f, 0.2f));
+      y -= 0.1f;
     }
   }
   if (settings.show_frame_time) {
-    RenderText(text_shader.get(),
-               "FPS: " + to_string(1.f / time_delta).substr(0, 4),
-               window_width / 10.f, window_height - 1.f * window_height / 10.f,
-               0.6f, vec3(0.9, 0.5f, 0.5f));
-    RenderText(text_shader.get(),
-               "Frametime: " + to_string(time_delta).substr(0, 5),
-               window_width / 3.f, window_height - 1.f * window_height / 10.f,
-               0.6f, vec3(0.9, 0.5f, 0.5f));
+    const vec3 color(0.9f, 0.5f, 0.5f);
+    DrawText("FPS: " + to_string(1.f / time_delta).substr(0, 4),
+             vec2(0.1f, 0.9f), 0.6f, color);
+    DrawText("Frametime: " + to_string(time_delta).substr(0, 5),
+             vec2(1.0f / 3.0f, 0.9f), 0.6f, color);
     // Fewer objects are drawn with view frustum culling (F8)
     const SceneRenderer& scene_renderer = game_scene->GetRenderer();
     string drawn_objects = to_string(scene_renderer.GetDrawnGeometryCount()) +
                            "/" + to_string(scene_renderer.GetGeometryCount());
-    RenderText(text_shader.get(), "Objects: " + drawn_objects,
-               window_width * 0.62f, window_height - 1.f * window_height / 10.f,
-               0.6f, vec3(0.9, 0.5f, 0.5f));
+    DrawText("Objects: " + drawn_objects, vec2(0.62f, 0.9f), 0.6f, color);
     // The streamed world: chunks drawn and loaded (per level of detail), drawn
     // plants and stones, jobs of the worker threads
     world::World::Statistics world = game_scene->GetWorld().GetStatistics();
@@ -1316,173 +965,85 @@ void TextRendering() {
     for (int count : world.streaming.chunks_at_lod) {
       lods += (lods.empty() ? "" : "/") + to_string(count);
     }
-    RenderText(text_shader.get(),
-               "Chunks: " + to_string(world.drawn_chunks) + " drawn (LOD " +
-                   lods + ")  Plants: " + to_string(world.drawn_instances) +
-                   "  Jobs: " + to_string(world.streaming.pending_jobs) +
-                   "  Animals: " + to_string(animals.drawn) + "/" +
-                   to_string(animals.animals) + " drawn, " +
-                   to_string(animals.moved) + " moved",
-               window_width / 10.f,
-               window_height - 1.45f * window_height / 10.f, 0.4f,
-               vec3(0.9, 0.5f, 0.5f));
+    DrawText("Chunks: " + to_string(world.drawn_chunks) + " drawn (LOD " +
+                 lods + ")  Plants: " + to_string(world.drawn_instances) +
+                 "  Jobs: " + to_string(world.streaming.pending_jobs) +
+                 "  Animals: " + to_string(animals.drawn) + "/" +
+                 to_string(animals.animals) + " drawn, " +
+                 to_string(animals.moved) + " moved",
+             vec2(0.1f, 0.855f), 0.4f, color);
   }
 
-  // Not under the conversation box
-  if (ShownDialog().IsOpen() && menu->HasHud()) {
-    return;
+  if (!menu->HasHud()) {
+    DrawPlainHud();
+  } else if (!hud.speaker.empty()) {
+    return;  // the message would be under the conversation box
   }
   if (message_time_left > 0) {
-    RenderText(text_shader.get(), last_message, window_width / 10.f,
-               window_height / 10.f, 0.4f, vec3(0.7, 0.5f, 0.8f));
-  }
-
-  // Without the HUD document (e.g. missing UI folder) the quests are shown as
-  // plain text
-  if (!menu->HasHud()) {
-    const RaceQuest& quest = game_scene->GetRaceQuest();
-    const SalmonQuest& fishing = game_scene->GetSalmonQuest();
-    const Dialog& dialog = ShownDialog();
-    vec3 color(0.95f, 0.85f, 0.4f);
-    if (dialog.IsOpen()) {
-      RenderText(text_shader.get(),
-                 dialog.GetSpeaker() + ": " + dialog.GetText(),
-                 window_width / 10.f, 3.f * window_height / 10.f, 0.4f, color);
-      string choices;
-      for (std::size_t i = 0;
-           i < dialog.GetChoices().size() && dialog.IsChoosing(); ++i) {
-        bool selected = static_cast<int>(i) == dialog.GetSelectedChoice();
-        choices += (selected ? "[" : " ") + dialog.GetChoices()[i] +
-                   (selected ? "]  " : "   ");
-      }
-      RenderText(text_shader.get(), choices, window_width / 10.f,
-                 2.5f * window_height / 10.f, 0.45f, color);
-    } else if (!TalkPrompt().empty()) {
-      RenderText(text_shader.get(), "E: " + TalkPrompt(), window_width / 10.f,
-                 3.f * window_height / 10.f, 0.45f, color);
-    }
-    if (!game_scene->GetStonesQuest().GetObjective().empty()) {
-      RenderText(text_shader.get(), game_scene->GetStonesQuest().GetObjective(),
-                 window_width / 10.f, 2.f * window_height / 10.f, 0.5f, color);
-    }
-    if (fishing.IsActive()) {
-      string salmon = RaceQuest::FormatTime(fishing.GetTime()) +
-                      "   Salmon: " + to_string(fishing.GetEatenCount()) + "/" +
-                      to_string(fishing.GetPoolCount()) +
-                      "   Score: " + to_string(fishing.GetScore());
-      RenderText(text_shader.get(), salmon, window_width / 10.f,
-                 2.f * window_height / 10.f, 0.5f, color);
-    }
-    int countdown = quest.GetCountdownNumber();
-    if (countdown >= 0) {
-      RenderText(text_shader.get(),
-                 countdown > 0 ? to_string(countdown) : "GO!",
-                 window_width / 2.f, window_height / 2.f, 1.5f, color);
-    }
-    if (quest.GetStage() == RaceQuest::Stage::kRacing) {
-      string race =
-          RaceQuest::FormatTime(quest.GetRaceTime()) +
-          "   Checkpoints: " + to_string(quest.GetCheckpointsPassed()) + "/" +
-          to_string(quest.GetCheckpointCount());
-      RenderText(text_shader.get(), race, window_width / 10.f,
-                 2.f * window_height / 10.f, 0.5f, color);
-    }
+    DrawText(last_message, vec2(0.1f), 0.4f, vec3(0.7f, 0.5f, 0.8f));
   }
 }
 
-void FKeyCallback(GLFWwindow* window, int key, int scancode, int action,
-                  int mode) {
-  // The F-keys change the same settings as the settings menu
-  if (key == GLFW_KEY_F1 && action == GLFW_PRESS) {
-    settings.show_help = !settings.show_help;
-  }
+/**
+ * Switches a setting and says so
+ */
+void Toggle(bool& setting, const string& name) {
+  setting = !setting;
+  ApplyGraphicsSettings();
+  ShowMessage(name + (setting ? " enabled" : " disabled"));
+}
 
-  if (key == GLFW_KEY_F2 && action == GLFW_PRESS) {
-    settings.show_frame_time = !settings.show_frame_time;
-    string frame_time_msg = settings.show_frame_time ? "enabled" : "disabled";
-    last_message = "Frame/time display " + frame_time_msg;
-    message_time_left = 3;
-  }
-
-  if (key == GLFW_KEY_F3 && action == GLFW_PRESS) {
-    settings.wireframe = !settings.wireframe;
-    ApplyGraphicsSettings();
-    string wire_frame_mode_msg = settings.wireframe ? "enabled" : "disabled";
-    last_message = "Wireframe mode " + wire_frame_mode_msg;
-    message_time_left = 3;
-  }
-
-  if (key == GLFW_KEY_F4 && action == GLFW_PRESS) {
-    settings.bilinear_filtering = !settings.bilinear_filtering;
-    ApplyGraphicsSettings();
-    string bilinear_msg =
-        settings.bilinear_filtering ? "bilinear" : "nearest neighbor";
-    last_message = "Texture sampling: " + bilinear_msg;
-    message_time_left = 3;
-  }
-
-  if (key == GLFW_KEY_F5 && action == GLFW_PRESS) {
-    settings.mipmapping = (settings.mipmapping + 1) % 3;
-    ApplyGraphicsSettings();
-
-    string mipmap_msg;
-    switch (settings.mipmapping) {
-      case 0:
-        mipmap_msg = "off";
-        break;
-      case 1:
-        mipmap_msg = "nearest neighbor";
-        break;
-      case 2:
-        mipmap_msg = "linear";
-        break;
+// The F-keys change the same settings as the settings menu
+void HandleFKey(int key) {
+  switch (key) {
+    case GLFW_KEY_F1:
+      settings.show_help = !settings.show_help;
+      break;
+    case GLFW_KEY_F2:
+      Toggle(settings.show_frame_time, "Frame/time display");
+      break;
+    case GLFW_KEY_F3:
+      Toggle(settings.wireframe, "Wireframe mode");
+      break;
+    case GLFW_KEY_F4:
+      settings.bilinear_filtering = !settings.bilinear_filtering;
+      ApplyGraphicsSettings();
+      ShowMessage(string("Texture sampling: ") + (settings.bilinear_filtering
+                                                      ? "bilinear"
+                                                      : "nearest neighbor"));
+      break;
+    case GLFW_KEY_F5: {
+      const char* const qualities[] = {"off", "nearest neighbor", "linear"};
+      settings.mipmapping = (settings.mipmapping + 1) % 3;
+      ApplyGraphicsSettings();
+      ShowMessage(string("Mipmapping: ") + qualities[settings.mipmapping]);
+      break;
     }
-    last_message = "Mipmapping: " + mipmap_msg;
-    message_time_left = 3;
-  }
-
-  if (key == GLFW_KEY_F6 && action == GLFW_PRESS) {
-    settings.normal_mapping = !settings.normal_mapping;
-    ApplyGraphicsSettings();
-    last_message =
-        "Normal Mapping enabled: " + to_string(settings.normal_mapping);
-    message_time_left = 3;
-  }
-
-  if (key == GLFW_KEY_F7 && action == GLFW_PRESS) {
-    settings.shadows = !settings.shadows;
-    ApplyGraphicsSettings();
-    last_message =
-        "Shadow Mapping (PCF) enabled: " + to_string(settings.shadows);
-    message_time_left = 3;
-  }
-
-  if (key == GLFW_KEY_F8 && action == GLFW_PRESS) {
-    SceneRenderer& scene_renderer = game_scene->GetRenderer();
-    bool view_frustum_culling_enabled =
-        !scene_renderer.IsViewFrustumCullingEnabled();
-    scene_renderer.SetViewFrustumCullingEnabled(view_frustum_culling_enabled);
-    last_message = "View Frustum Culling enabled: " +
-                   to_string(view_frustum_culling_enabled);
-    message_time_left = 3;
-  }
-
-  if (key == GLFW_KEY_F9 && action == GLFW_PRESS) {
-    settings.transparency = !settings.transparency;
-    ApplyGraphicsSettings();
-    last_message = "Transparency enabled: " + to_string(settings.transparency);
-    message_time_left = 3;
-  }
-
-  if (key == GLFW_KEY_F10 && action == GLFW_PRESS) {
-    settings.hdr = !settings.hdr;
-    last_message = "HDR enabled: " + to_string(settings.hdr);
-    message_time_left = 3;
-  }
-
-  if (settings.hdr && key == GLFW_KEY_F11 && action == GLFW_PRESS) {
-    settings.bloom = !settings.bloom;
-    last_message = "Bloom (requires HDR) enabled: " + to_string(settings.bloom);
-    message_time_left = 3;
+    case GLFW_KEY_F6:
+      Toggle(settings.normal_mapping, "Normal mapping");
+      break;
+    case GLFW_KEY_F7:
+      Toggle(settings.shadows, "Shadow mapping (PCF)");
+      break;
+    case GLFW_KEY_F8: {
+      SceneRenderer& scene_renderer = game_scene->GetRenderer();
+      bool culling = scene_renderer.IsViewFrustumCullingEnabled();
+      Toggle(culling, "View frustum culling");
+      scene_renderer.SetViewFrustumCullingEnabled(culling);
+      break;
+    }
+    case GLFW_KEY_F9:
+      Toggle(settings.transparency, "Transparency");
+      break;
+    case GLFW_KEY_F10:
+      Toggle(settings.hdr, "HDR");
+      break;
+    case GLFW_KEY_F11:
+      if (settings.hdr) {
+        Toggle(settings.bloom, "Bloom (requires HDR)");
+      }
+      break;
+    default:
+      break;
   }
 }

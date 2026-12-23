@@ -2,18 +2,18 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/constants.hpp>
 
+#include "../Util/Math.hpp"
 #include "../World/MeshBuilder.hpp"
 
 namespace bibo::scene {
 
+using math::kPi;
 using world::MeshBuilder;
 using world::Rgb;
 using world::VegetationMaterial;
 
 namespace {
-const float kPi = glm::pi<float>();
 
 /**
  * Ellipsoid made of rings of latitude, the color may change with the direction

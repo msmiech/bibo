@@ -5,12 +5,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <glm/glm.hpp>
-#include <memory>
 #include <vector>
 
 #include "../Render/ShadowCascades.hpp"
 #include "../Resources/Shader.hpp"
-#include "BearRenderer.hpp"
+#include "FurDrawing.hpp"
 #include "FurryModel.hpp"
 #include "ViewFrustum.hpp"
 
@@ -61,13 +60,11 @@ class FurryRenderer {
   static constexpr float kShadowReach = 4.0f;
 
   /**
+   * @param shaders Shared by the renderers of fur, must outlive them
    * @param count Number of animals. They are hidden until they get a pose.
    */
-  FurryRenderer(FurryModel model, std::size_t count, const Strands& strands,
-                const Bounds& bounds);
-  virtual ~FurryRenderer();
-  FurryRenderer(const FurryRenderer&) = delete;
-  FurryRenderer& operator=(const FurryRenderer&) = delete;
+  FurryRenderer(const FurShaders& shaders, FurryModel model, std::size_t count,
+                const Strands& strands, const Bounds& bounds);
 
   /**
    * Where an animal is in this frame
@@ -93,10 +90,6 @@ class FurryRenderer {
   void DrawShadow(Shader* shader, const render::ShadowCascade& cascade,
                   const ViewFrustum& frustum, glm::vec3 eye);
   /**
-   * @return Number of animals drawn by the last DrawShadow
-   */
-  int GetShadowCount() const { return shadow_count_; }
-  /**
    * Skin, eyes, fur and spines with lighting and shadows (the animals outside
    * of the frustum and the ones too far away are left out)
    */
@@ -111,7 +104,6 @@ class FurryRenderer {
    * since the last call
    */
   int TakeMovedCount();
-  const FurryModel& GetModel() const { return model_; }
 
  private:
   // The pose an animal was given and whether its vertices have been moved there
@@ -124,8 +116,8 @@ class FurryRenderer {
   };
 
   /**
-   * Moves the vertices [begin, end) of an animal to its pose (in the staging
-   * buffer, on one of the threads)
+   * Moves the vertices [begin, end) of an animal to its pose (on one of
+   * the threads)
    */
   void MoveVertices(std::size_t index, std::size_t begin, std::size_t end);
   /**
@@ -133,31 +125,28 @@ class FurryRenderer {
    * card, if their pose changed
    */
   void Upload(const std::vector<std::size_t>& drawn);
-  void BindVertices(std::size_t index);
+  // Where the vertices of an animal are in vertex_buffer_ (bytes)
+  GLintptr OffsetOf(std::size_t index) const {
+    return static_cast<GLintptr>(index * block_size_ * sizeof(SkinVertex));
+  }
 
+  const FurShaders& shaders_;
   FurryModel model_;
   std::size_t count_;
-  std::size_t vertex_count_;
+  std::size_t vertex_count_;  // of an animal
   Strands strands_;
   Bounds bounds_;
-  // bytes of the vertices of one animal in the skin buffer (aligned for the
-  // shader storage buffer)
-  GLsizeiptr block_size_;
-  std::unique_ptr<Shader> skin_shader_;
-  std::unique_ptr<Shader> fur_shader_;
-  GLuint vertex_array_ = 0, strand_vertex_array_ = 0;
-  GLuint skin_buffer_ = 0, color_buffer_ = 0, surface_buffer_ = 0,
-         index_buffer_ = 0;
-  GLuint spine_buffer_ = 0, fur_buffer_ = 0;
-  std::size_t spine_count_ = 0, fur_count_ = 0;
-  GLsizei index_count_ = 0;
-  // position, normal, bend, comb per vertex, a block per animal
-  std::vector<glm::vec4> staging_;
+  SkinSurface surface_;
+  StrandBuffer fur_buffer_, spine_buffer_;
+  // The vertices of all animals. Each one has a block of this many vertices (a
+  // bit more than it needs, aligned for a shader storage buffer).
+  std::size_t block_size_;
+  std::vector<SkinVertex> vertices_;
+  render::GlBuffer vertex_buffer_;
   std::vector<Pose> poses_;
   std::vector<glm::vec3> centers_;
   std::vector<float> radii_;
   int drawn_count_ = 0;
-  int shadow_count_ = 0;
   int moved_count_ = 0;
 };
 }  // namespace scene

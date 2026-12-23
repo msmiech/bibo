@@ -1,6 +1,7 @@
 #include "Shader.hpp"
 
 #include <fstream>
+#include <glm/gtc/type_ptr.hpp>
 #include <iostream>
 #include <sstream>
 
@@ -41,11 +42,47 @@ Shader::~Shader() {
 
 void Shader::Enable() const { glUseProgram(program_handle); }
 
-GLint Shader::GetUniformLocation(const char* name) {
+void Shader::Set(const char* name, int value) const {
+  glUniform1i(GetUniformLocation(name), value);
+}
+
+void Shader::Set(const char* name, float value) const {
+  glUniform1f(GetUniformLocation(name), value);
+}
+
+void Shader::Set(const char* name, glm::ivec2 value) const {
+  glUniform2i(GetUniformLocation(name), value.x, value.y);
+}
+
+void Shader::Set(const char* name, glm::vec2 value) const {
+  glUniform2f(GetUniformLocation(name), value.x, value.y);
+}
+
+void Shader::Set(const char* name, glm::vec3 value) const {
+  glUniform3f(GetUniformLocation(name), value.x, value.y, value.z);
+}
+
+void Shader::Set(const char* name, glm::vec4 value) const {
+  glUniform4f(GetUniformLocation(name), value.x, value.y, value.z, value.w);
+}
+
+void Shader::Set(const char* name, const glm::mat4& value) const {
+  glUniformMatrix4fv(GetUniformLocation(name), 1, GL_FALSE,
+                     glm::value_ptr(value));
+}
+
+void Shader::Set(const char* name, const std::vector<glm::vec4>& values) const {
+  if (!values.empty()) {
+    glUniform4fv(GetUniformLocation(name), static_cast<GLsizei>(values.size()),
+                 glm::value_ptr(values[0]));
+  }
+}
+
+GLint Shader::GetUniformLocation(const char* name) const {
   return glGetUniformLocation(program_handle, name);
 }
 
-GLint Shader::GetAttribLocation(const char* name) {
+GLint Shader::GetAttribLocation(const char* name) const {
   GLint location = glGetAttribLocation(program_handle, name);
   if (location == -1) {
     cerr << "Unable to get attribute location for " << name << endl;

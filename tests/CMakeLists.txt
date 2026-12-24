@@ -30,6 +30,7 @@ add_executable(bibo_tests
 	unit/QuestTest.cpp
 	unit/RagdollTest.cpp
 	unit/SalmonQuestTest.cpp
+	unit/SettingsTest.cpp
 	unit/StonesQuestTest.cpp
 	unit/TextureGeneratorTest.cpp
 	unit/ViewFrustumTest.cpp

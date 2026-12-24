@@ -8,10 +8,10 @@
 	Graphics settings are applied as soon as they change, the window mode and resolution with the Apply button.
 -->
 <body id="settings" data-model="menu">
-	<div class="panel">
-		<div class="panel-header">Settings</div>
+	<div class="panel wood">
+		<div class="ribbon"><h1>Settings</h1></div>
 
-		<div class="panel-content">
+		<div class="page panel-content">
 			<h2>Display</h2>
 			<div class="row">
 				<span class="label">Window mode</span>
@@ -74,10 +74,6 @@
 					<option value="2">Linear</option>
 				</select>
 			</div>
-			<label class="row">
-				<span class="label">Wireframe</span>
-				<input type="checkbox" data-checked="wireframe"/>
-			</label>
 			<div class="row">
 				<span class="label">World detail</span>
 				<select data-value="world_detail">
@@ -107,14 +103,8 @@
 				<span class="label">Invert camera up/down</span>
 				<input type="checkbox" data-checked="invert_camera_y"/>
 			</label>
-
-			<h2>Interface</h2>
 			<label class="row">
-				<span class="label">Show frame time</span>
-				<input type="checkbox" data-checked="show_frame_time"/>
-			</label>
-			<label class="row">
-				<span class="label">Show controls</span>
+				<span class="label">Show the controls (F1)</span>
 				<input type="checkbox" data-checked="show_help"/>
 			</label>
 
@@ -127,11 +117,21 @@
 				<span class="label">Sound effects</span>
 				<input type="checkbox" data-checked="sound_effects"/>
 			</label>
+
+			<h2>For developers</h2>
+			<label class="row">
+				<span class="label">Debug information (F2)</span>
+				<input type="checkbox" data-checked="show_debug_info"/>
+			</label>
+			<label class="row">
+				<span class="label">Wireframe (F3)</span>
+				<input type="checkbox" data-checked="wireframe"/>
+			</label>
 		</div>
 
 		<div class="panel-footer">
 			<p class="hints"><span class="key first">Esc</span>Back</p>
-			<button data-event-click="back">Back</button>
+			<button data-event-click="back"><span class="paw"/>Back</button>
 		</div>
 	</div>
 </body>

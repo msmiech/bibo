@@ -5,14 +5,16 @@
 </head>
 <!-- data-model: variables and events (data-event-click) of the game, see BIBO/UI/Menu.cpp -->
 <body id="pause-menu" data-model="menu">
-	<div class="dialog">
-		<h1>Paused</h1>
-		<button autofocus data-event-click="resume">Resume</button>
-		<button data-event-click="restart">Restart</button>
-		<button data-event-click="settings">Settings</button>
-		<button data-event-click="main_menu">Main menu</button>
-		<button data-event-click="quit">Quit game</button>
-		<p class="hints"><span class="key first">Esc</span>Resume<span class="key">R</span>Restart</p>
+	<div class="dialog wood">
+		<div class="ribbon"><h1>Paused</h1></div>
+		<div class="page">
+			<button autofocus data-event-click="resume"><span class="paw"/>Resume</button>
+			<button data-event-click="restart"><span class="paw"/>Restart</button>
+			<button data-event-click="settings"><span class="paw"/>Settings</button>
+			<button data-event-click="main_menu"><span class="paw"/>Main menu</button>
+			<button data-event-click="quit"><span class="paw"/>Quit game</button>
+			<p class="hints"><span class="key first">Esc</span>Resume<span class="key">Enter</span>Confirm</p>
+		</div>
 	</div>
 </body>
 </rml>

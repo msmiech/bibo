@@ -62,6 +62,7 @@ class Scene {
    * instead of the bear
    */
   bool IsCameraLocked() { return camera_->IsLocked(); }
+  void LockCamera() { camera_->Lock(); }
   Camera& GetCamera() { return *camera_; }
   /**
    * Size of the rendered image in pixels (e.g. after the window was resized)

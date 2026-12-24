@@ -279,6 +279,15 @@ void Actors::InitWildlife() {
     return WildGround(position, height);
   };
   island.path = [this](vec3 from, vec3 to) { return WildPath(from, to); };
+  island.trees = [this](vec3 from, vec3 threat, Trunk& trunk) {
+    // (as far as the physics world knows the trees: around the bear)
+    return FindTrunk(
+        physics_,
+        [this](vec2 position) {
+          return world_.GetGenerator().Height(position);
+        },
+        from, threat, trunk);
+  };
   island.shore = [this](vec2 position, float& height) {
     return Shore(position, height);
   };

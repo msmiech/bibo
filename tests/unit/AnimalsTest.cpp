@@ -2,6 +2,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators_range.hpp>
 #include <cmath>
+#include <cstdint>
+#include <set>
 #include <vector>
 
 #include "Resources/SkinnedModel.hpp"
@@ -21,10 +23,8 @@ using bibo::scene::CreatureModel;
 using bibo::scene::Hedgehog;
 using bibo::scene::HedgehogModel;
 using bibo::scene::kBeaverHeight;
-using bibo::scene::kBeaverNeck;
 using bibo::scene::kCreatureModelCount;
 using bibo::scene::kRaccoonHeight;
-using bibo::scene::kRaccoonShoulder;
 using bibo::scene::LargestPool;
 using bibo::scene::Raccoon;
 using bibo::scene::RaccoonFans;
@@ -266,9 +266,22 @@ TEST_CASE(
   for (unsigned int index : model.indices) {
     REQUIRE(index < vertices);
   }
-  CAPTURE(model.spine_triangles.size(), model.fur_triangles.size());
-  // mostly spines
-  CHECK(model.spine_triangles.size() > model.fur_triangles.size());
+  // The body is mostly covered with spines (by area)
+  auto area_of = [&model](const std::vector<unsigned int>& triangles) {
+    float area = 0.0f;
+    for (std::size_t i = 0; i < triangles.size(); i += 3) {
+      if (model.parts[triangles[i]] != HedgehogModel::kBody) {
+        continue;
+      }
+      vec3 a = model.positions[triangles[i]];
+      area +=
+          0.5f * glm::length(glm::cross(model.positions[triangles[i + 1]] - a,
+                                        model.positions[triangles[i + 2]] - a));
+    }
+    return area;
+  };
+  CAPTURE(area_of(model.spine_triangles), area_of(model.fur_triangles));
+  CHECK(area_of(model.spine_triangles) > area_of(model.fur_triangles));
   CHECK_FALSE(model.fur_triangles.empty());
   for (std::size_t i = 0; i < model.spine_triangles.size(); i += 3) {
     // Down to the belly (they hide the legs) and behind the face
@@ -293,10 +306,8 @@ TEST_CASE(
   CHECK(surfaces[SkinnedModel::kClaw] > 0);
   // The snout points forward, it is the front of the hedgehog
   float front = -1e9f;
-  for (std::size_t v = 0; v < vertices; ++v) {
-    if (model.parts[v] == HedgehogModel::kBody) {
-      front = std::max(front, model.positions[v].z);
-    }
+  for (const vec3& position : model.RestPositions()) {
+    front = std::max(front, position.z);
   }
   CHECK(front > 0.5f);
 }
@@ -349,15 +360,15 @@ TEST_CASE(
       REQUIRE(model.colors[v].g > model.colors[v].b);
     }
   }
-  // The body sits on the ground and is about 1 high with its head (the head is
-  // in the space of the neck)
+  // The body sits on the ground and is about 1 high with its head
   float bottom = 1e9f, top = -1e9f;
+  const std::vector<vec3> positions = model.RestPositions();
   for (std::size_t v = 0; v < vertices; ++v) {
     if (model.parts[v] == BeaverModel::kBody) {
-      bottom = std::min(bottom, model.positions[v].y);
+      bottom = std::min(bottom, positions[v].y);
     }
     if (model.parts[v] == BeaverModel::kHead) {
-      top = std::max(top, model.positions[v].y + kBeaverNeck.y);
+      top = std::max(top, positions[v].y);
     }
   }
   CHECK(bottom >= -0.01f);
@@ -479,13 +490,14 @@ TEST_CASE("The beaver waves at the bear when it comes close",
   beaver.Update(kFrame, home + vec3(0.0f, 1.0f, -8.0f));
   CHECK(beaver.IsWaving());
   // The right paw goes up
-  glm::mat4 arm = beaver.GetPose()[BeaverModel::kArmRight];
+  float before = vec3(beaver.GetPose()[BeaverModel::kHandRight][3]).y;
   for (int i = 0; i < 30; ++i) {
     beaver.Update(kFrame, home + vec3(0.0f, 1.0f, -8.0f));
   }
-  vec3 hand = vec3(beaver.GetPose()[BeaverModel::kArmRight] *
-                   glm::vec4(0.0f, -0.2f, 0.09f, 1.0f));
-  CHECK(hand.y > vec3(arm * glm::vec4(0.0f, -0.2f, 0.09f, 1.0f)).y + 0.2f);
+  std::vector<glm::mat4> waving = beaver.GetPose();
+  CHECK(vec3(waving[BeaverModel::kHandRight][3]).y > before + 0.5f);
+  CHECK(vec3(waving[BeaverModel::kHandRight][3]).y >
+        vec3(waving[BeaverModel::kHandLeft][3]).y + 0.5f);
   for (int i = 0; i < 120; ++i) {
     beaver.Update(kFrame, home + vec3(0.0f, 1.0f, -8.0f));
   }
@@ -527,7 +539,8 @@ TEST_CASE(
         dark += model.colors[v].g < 0.03f ? 1 : 0;  // the mask
         light += model.colors[v].g > 0.4f ? 1 : 0;  // the white around it
       }
-      if (model.parts[v] == RaccoonModel::kTail) {
+      if (model.parts[v] >= RaccoonModel::kTail &&
+          model.parts[v] <= RaccoonModel::kTailTip) {
         tail_dark += model.colors[v].g < 0.05f ? 1 : 0;
         tail_light += model.colors[v].g > 0.15f ? 1 : 0;
       }
@@ -548,13 +561,14 @@ TEST_CASE(
     CHECK(tail_light > 50);
     // The legs reach the ground, the back is about kRaccoonHeight high
     float lowest = 1e9f, top = -1e9f;
+    const std::vector<vec3> positions = model.RestPositions();
     for (std::size_t v = 0; v < vertices; ++v) {
       int part = model.parts[v];
-      if (part == RaccoonModel::kFrontLeft) {
-        lowest = std::min(lowest, model.positions[v].y + kRaccoonShoulder.y);
+      if (part == RaccoonModel::kFrontLeftPaw) {
+        lowest = std::min(lowest, positions[v].y);
       }
-      if (part == RaccoonModel::kBody) {
-        top = std::max(top, model.positions[v].y);
+      if (part == RaccoonModel::kBody || part == RaccoonModel::kChest) {
+        top = std::max(top, positions[v].y);
       }
     }
     CHECK(std::abs(lowest) < 0.02f);
@@ -706,4 +720,150 @@ TEST_CASE(
   for (const Raccoon& raccoon : fans.GetRaccoons()) {
     CHECK_FALSE(raccoon.IsVisible());
   }
+}
+
+TEST_CASE(
+    "A hedgehog curls up when the bear is next to it, and looks out later",
+    "[animals]") {
+  Hedgehog hedgehog(vec2(0.0f), vec2(0.0f, 1.0f), 5u, Strip);
+  hedgehog.Update(kFrame);
+  CHECK_FALSE(hedgehog.IsCurledUp());
+  CHECK(hedgehog.GetCurl() == 0.0f);
+  const float bristle = hedgehog.GetPose().bristle;
+  // The bear is next to it wherever it goes
+  for (int i = 0; i < 2 * 60; ++i) {
+    hedgehog.Watch(hedgehog.GetPosition() + vec3(1.2f, 0.0f, 0.0f));
+    hedgehog.Update(kFrame);
+  }
+  CHECK(hedgehog.IsCurledUp());
+  CHECK(hedgehog.GetCurl() > 0.95f);
+  CHECK_FALSE(hedgehog.IsWalking());
+  CHECK(hedgehog.GetPose().bristle > bristle + 0.2f);
+  // It stays a ball while the bear is there
+  const vec3 ball = hedgehog.GetPosition();
+  for (int i = 0; i < 20 * 60; ++i) {
+    hedgehog.Watch(ball + vec3(1.2f, 0.0f, 0.0f));
+    hedgehog.Update(kFrame);
+    REQUIRE(hedgehog.IsCurledUp());
+  }
+  CHECK(hedgehog.GetPosition() == ball);
+  // The bear is gone: not at once, then it walks on
+  hedgehog.Watch(vec3(100.0f, 0.0f, 0.0f));
+  hedgehog.Update(kFrame);
+  CHECK(hedgehog.IsCurledUp());
+  bool walked = false;
+  for (int i = 0; i < 20 * 60; ++i) {
+    hedgehog.Watch(vec3(100.0f, 0.0f, 0.0f));
+    hedgehog.Update(kFrame);
+    walked = walked || hedgehog.IsWalking();
+  }
+  CHECK_FALSE(hedgehog.IsCurledUp());
+  CHECK(hedgehog.GetCurl() < 0.05f);
+  CHECK(walked);
+}
+
+TEST_CASE(
+    "The beaver gnaws at a stick between other things, not while it talks",
+    "[animals][beaver]") {
+  const vec3 far_away(100.0f, 0.0f, 0.0f);
+  Beaver beaver(vec3(0.0f, 2.0f, 0.0f), vec3(0.0f, 0.0f, 1.0f));
+  // The stick has no size while it does not hold it
+  auto stick_size = [&]() {
+    return glm::length(vec3(beaver.GetPose()[BeaverModel::kStick][0]));
+  };
+  int nibbling = 0, busy = 0;
+  float eyes_closed = 0.0f;
+  for (int i = 0; i < 60 * 60; ++i) {
+    beaver.Update(kFrame, far_away);
+    nibbling += beaver.IsNibbling() ? 1 : 0;
+    busy += beaver.IsNibbling() ? 0 : 1;
+    if (i % 5 == 0) {
+      eyes_closed = std::max(
+          eyes_closed,
+          1.0f - glm::length(vec3(beaver.GetPose()[BeaverModel::kEyeLeft][1])) /
+                     Beaver::kScale);
+    }
+  }
+  CAPTURE(nibbling, busy, eyes_closed);
+  CHECK(nibbling > 3 * 60);
+  CHECK(busy > 10 * 60);
+  for (int i = 0; i < 60 * 60 && !beaver.IsNibbling(); ++i) {
+    beaver.Update(kFrame, far_away);
+  }
+  REQUIRE(beaver.IsNibbling());
+  for (int i = 0; i < 60; ++i) {
+    beaver.Update(kFrame, far_away);
+  }
+  REQUIRE(beaver.IsNibbling());
+  CHECK(stick_size() > 0.5f * Beaver::kScale);
+  // Both hands hold it in front of the mouth
+  std::vector<glm::mat4> pose = beaver.GetPose();
+  const vec3 stick(pose[BeaverModel::kStick][3]);
+  for (int hand : {BeaverModel::kHandLeft, BeaverModel::kHandRight}) {
+    CHECK(glm::distance(vec3(pose[hand][3]), stick) < 0.25f * Beaver::kScale);
+  }
+  CHECK(glm::distance(beaver.GetFacePosition(), stick) <
+        0.35f * Beaver::kScale);
+
+  beaver.SetTalking(true);
+  for (int i = 0; i < 60; ++i) {
+    beaver.Update(kFrame, vec3(0.0f, 3.0f, 4.0f));
+  }
+  CHECK_FALSE(beaver.IsNibbling());
+  CHECK(stick_size() < 0.05f * Beaver::kScale);
+}
+
+TEST_CASE("Raccoons cheer and pass the time in different ways",
+          "[animals][raccoon]") {
+  using Act = Raccoon::Act;
+  Raccoon::Ground ground = [](vec2, float& height) {
+    height = 0.0f;
+    return true;
+  };
+  auto acts_of = [](Raccoon& raccoon, vec3 bear, float seconds) {
+    std::set<Act> acts;
+    for (int i = 0; i < static_cast<int>(seconds * 60.0f); ++i) {
+      raccoon.Update(kFrame, bear);
+      acts.insert(raccoon.GetAct());
+    }
+    return acts;
+  };
+  std::set<Act> cheering;
+  for (std::uint32_t seed = 1; seed <= 4; ++seed) {
+    Raccoon fan(ground, seed);
+    fan.ComeAndCheer(vec2(-1.0f, 0.0f), vec2(0.0f));
+    cheering.merge(acts_of(fan, vec3(0.0f, 1.0f, 6.0f), 25.0f));
+  }
+  for (Act act : {Act::kWave, Act::kClap, Act::kPunch, Act::kSpin}) {
+    CAPTURE(static_cast<int>(act));
+    CHECK(cheering.count(act) == 1);
+  }
+  Raccoon chonk(ground, 11u, 1.35f);
+  chonk.SitAt(vec3(0.0f), vec3(0.0f, 0.0f, 1.0f));
+  std::set<Act> sitting = acts_of(chonk, vec3(90.0f, 0.0f, 0.0f), 90.0f);
+  for (Act act : {Act::kWash, Act::kRubBelly, Act::kYawn}) {
+    CAPTURE(static_cast<int>(act));
+    CHECK(sitting.count(act) == 1);
+  }
+  CHECK(sitting.count(Act::kGreet) == 0);
+  // The bear comes: it waves at it
+  CHECK(acts_of(chonk, vec3(0.0f, 1.0f, 6.0f), 4.0f).count(Act::kGreet) == 1);
+}
+
+TEST_CASE("A salmon beats its tail, most when it leaves and enters the water",
+          "[animals]") {
+  SalmonPools::Jump jump;
+  jump.duration = 1.2f;
+  auto strongest = [&jump](float from, float to) {
+    float most = 0.0f;
+    for (float t = from; t < to; t += 0.01f) {
+      jump.time = t;
+      most = std::max(most, std::abs(jump.Wiggle()));
+    }
+    return most;
+  };
+  CHECK(strongest(0.0f, 0.3f) > 0.5f);
+  CHECK(strongest(0.9f, 1.2f) > 0.5f);
+  CHECK(strongest(0.5f, 0.7f) < 0.45f);
+  CHECK(strongest(0.5f, 0.7f) > 0.2f);
 }

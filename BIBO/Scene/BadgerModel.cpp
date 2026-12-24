@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "../Util/Math.hpp"
+#include "QuadrupedModel.hpp"
 
 namespace bibo::scene {
 
@@ -12,15 +13,15 @@ using resources::SkinnedModel;
 
 namespace {
 const glm::vec3 kBackwards(0.0f, 0.0f, -1.0f);
-// The body around this point: broad and low, wider at the back
-const glm::vec3 kBodyCenter(0.0f, 0.195f, -0.01f);
-const glm::vec3 kBodyRadii(0.135f, 0.115f, 0.3f);
 // The head around this point (in the space of the head, the origin is the
 // neck): a long wedge, the snout forward and a bit down
 const glm::vec3 kHeadCenter(0.0f, 0.0f, 0.07f);
 const glm::vec3 kHeadRadii(0.075f, 0.065f, 0.1f);
 const glm::vec3 kSnout = glm::normalize(glm::vec3(0.0f, -0.18f, 1.0f));
-const float kEyeRadius = 0.012f;
+const glm::vec3 kNeck(0.0f, 0.2f, 0.25f);
+const glm::vec3 kEyeDirection = glm::normalize(glm::vec3(0.5f, 0.48f, 0.72f));
+const glm::vec3 kEarDirection = glm::normalize(glm::vec3(0.72f, 0.62f, -0.3f));
+const float kEyeRadius = 0.0125f;
 
 // Colors (linear)
 const glm::vec3 kGrayColor(0.2f, 0.195f, 0.185f);
@@ -29,17 +30,8 @@ const glm::vec3 kBlackColor(0.014f, 0.013f, 0.012f);
 const glm::vec3 kWhiteColor(0.72f, 0.7f, 0.66f);
 const glm::vec3 kTailColor(0.42f, 0.4f, 0.36f);
 const glm::vec3 kNoseColor(0.012f, 0.011f, 0.01f);
+const glm::vec3 kMouthColor(0.12f, 0.03f, 0.03f);
 const glm::vec3 kClawColor(0.3f, 0.27f, 0.22f);
-
-float BodyRadius(glm::vec3 direction) {
-  // Wider at the back than at the shoulders (a wedge seen from above), flat
-  // underneath
-  float wedge = 1.0f - 0.22f * glm::smoothstep(-0.2f, 0.9f, direction.z);
-  float radius =
-      1.0f /
-      glm::length(direction / (kBodyRadii * glm::vec3(wedge, 1.0f, 1.0f)));
-  return radius - 0.012f * glm::smoothstep(0.5f, 1.0f, -direction.y);
-}
 
 float HeadRadius(glm::vec3 direction) {
   // Narrow towards the snout
@@ -71,47 +63,59 @@ float Stripe(glm::vec3 direction) {
   return 1.0f - glm::smoothstep(0.6f * width, width, std::abs(around - middle));
 }
 
-/**
- * A short, strong leg hanging from its joint (the origin) to the ground, black,
- * with a broad paw and long claws
- */
-void AddLeg(FurryModelBuilder& builder, glm::vec3 upper_radii, int part) {
-  builder.FurryEllipsoid(glm::vec3(0.0f, -0.3f * kBadgerLeg, 0.0f), upper_radii,
-                         kBlackColor, 0.5f, -kUp, part);
-  builder.FurryEllipsoid(glm::vec3(0.0f, -0.68f * kBadgerLeg, 0.005f),
-                         glm::vec3(0.036f, 0.3f * kBadgerLeg, 0.04f),
-                         kBlackColor, 0.3f, -kUp, part);
-  glm::vec3 paw(0.0f, -kBadgerLeg + 0.016f, 0.03f);
-  builder.Ellipsoid(paw, glm::vec3(0.04f, 0.016f, 0.055f), 12, 8,
-                    glm::vec4(kBlackColor, 0.0f), SkinnedModel::kFur, part);
-  for (int claw = 0; claw < 5; ++claw) {
-    float x = (static_cast<float>(claw) - 2.0f) * 0.015f;
-    builder.Ellipsoid(paw + glm::vec3(x, -0.006f, 0.062f),
-                      glm::vec3(0.005f, 0.005f, 0.022f), 6, 4,
-                      glm::vec4(kClawColor, 0.0f), SkinnedModel::kClaw, part);
-  }
-}
 }  // namespace
 
+const QuadrupedSkeleton& BadgerModel::Skeleton() {
+  static const QuadrupedSkeleton kSkeleton = {
+      .hips = glm::vec3(0.0f, 0.18f, -0.17f),
+      .chest = glm::vec3(0.0f, 0.2f, 0.0f),
+      .neck = kNeck,
+      .jaw = kNeck + glm::vec3(0.0f, -0.02f, 0.06f),
+      .eye = kNeck + HeadPoint(kEyeDirection) - kEyeDirection * 0.006f,
+      .ear = kNeck + HeadPoint(kEarDirection),
+      .tail = {glm::vec3(0.0f, 0.21f, -0.28f), glm::vec3(0.0f, 0.2f, -0.34f),
+               glm::vec3(0.0f, 0.185f, -0.4f)},
+      .shoulder = glm::vec3(0.075f, 0.19f, 0.165f),
+      .elbow = glm::vec3(0.1f, 0.115f, 0.11f),
+      .wrist = glm::vec3(0.09f, 0.035f, 0.165f),
+      .hip = glm::vec3(0.08f, 0.195f, -0.17f),
+      .knee = glm::vec3(0.108f, 0.11f, -0.11f),
+      .ankle = glm::vec3(0.092f, 0.036f, -0.195f)};
+  return kSkeleton;
+}
+
 BadgerModel BadgerModel::Build() {
+  using LoftPoint = FurryModelBuilder::LoftPoint;
+  using LoftLook = FurryModelBuilder::LoftLook;
   BadgerModel model;
+  const QuadrupedSkeleton& skeleton = Skeleton();
+  model.joints = skeleton.Joints();
   FurryModelBuilder builder(model);
 
-  // Body: silver-gray, lighter on the flanks, the belly and the chest are black
-  std::size_t first_body_triangle =
-      builder.Sphere(44, 32, [&](glm::vec3 direction) {
-        float belly = glm::smoothstep(-0.3f, -0.65f, direction.y);
-        float flank = glm::smoothstep(0.5f, 0.0f, direction.y) * (1.0f - belly);
-        glm::vec3 color = glm::mix(glm::mix(kGrayColor, kFlankColor, flank),
-                                   kBlackColor, belly);
-        return builder.Add(kBodyCenter + direction * BodyRadius(direction),
-                           direction,
-                           glm::vec4(color, glm::mix(0.85f, 0.6f, belly)),
-                           SkinnedModel::kFur, kBody);
-      });
-  std::size_t last_body_triangle = builder.TriangleCount();
-  builder.SmoothNormals(first_body_triangle, last_body_triangle);
-  builder.GrowFur(first_body_triangle, last_body_triangle);
+  // Body from the rump to the neck, a wedge that is widest at the hips:
+  // silver-gray, lighter on the flanks, the belly and the chest are black
+  builder.Loft({{{0.0f, 0.19f, -0.295f}, 0.062f, 0.055f, 0.055f},
+                {{0.0f, 0.195f, -0.225f}, 0.122f, 0.1f, 0.1f},
+                {{0.0f, 0.197f, -0.1f}, 0.14f, 0.117f, 0.112f},
+                {{0.0f, 0.195f, 0.05f}, 0.128f, 0.112f, 0.108f},
+                {{0.0f, 0.195f, 0.16f}, 0.108f, 0.1f, 0.1f},
+                {{0.0f, 0.2f, 0.24f}, 0.082f, 0.08f, 0.08f},
+                {{0.0f, 0.2f, 0.305f}, 0.06f, 0.055f, 0.058f}},
+               {{kBody, 0.0f}, {kChest, 2.67f, 1.2f}, {kHead, 5.15f, 0.8f}}, 32,
+               5, [](const LoftPoint& point) {
+                 float belly = glm::smoothstep(-0.4f, -0.75f, point.around.y);
+                 float flank = glm::smoothstep(0.6f, 0.0f, point.around.y) *
+                               (1.0f - belly);
+                 glm::vec3 color =
+                     glm::mix(glm::mix(kGrayColor, kFlankColor, flank),
+                              kBlackColor, belly);
+                 // Short at the neck, long on the back and the flanks
+                 float length =
+                     glm::mix(0.85f, 0.6f, belly) *
+                     glm::mix(1.0f, 0.6f, glm::smoothstep(4.0f, 6.0f, point.t));
+                 return LoftLook{glm::vec4(color, length),
+                                 kBackwards - 0.5f * kUp, 0.12f};
+               });
 
   // Head: white with the two black stripes, black under the chin
   std::size_t first_head_triangle =
@@ -127,55 +131,91 @@ BadgerModel BadgerModel::Build() {
   std::size_t last_head_triangle = builder.TriangleCount();
   builder.SmoothNormals(first_head_triangle, last_head_triangle);
   builder.GrowFur(first_head_triangle, last_head_triangle);
-  // The fur follows the smoothed normals: backwards and down the flanks
-  for (std::size_t v = 0; v < model.positions.size(); ++v) {
-    model.combs[v] = FurryModelBuilder::CombAlong(
-        model.normals[v], model.parts[v] == kBody ? kBackwards - 0.5f * kUp
-                                                  : kBackwards - 0.2f * kUp);
-  }
+  builder.CombFur(first_head_triangle, last_head_triangle,
+                  kBackwards - 0.2f * kUp);
 
   // The black nose at the tip of the snout
   glm::vec3 nose_direction = glm::normalize(glm::vec3(0.0f, -0.12f, 1.0f));
   builder.Ellipsoid(HeadPoint(nose_direction) - nose_direction * 0.004f,
                     glm::vec3(0.02f, 0.015f, 0.015f), 12, 8,
                     glm::vec4(kNoseColor, 0.0f), SkinnedModel::kNose, kHead);
+  // The lower jaw under the snout, the dark mouth between them
+  glm::vec3 mouth =
+      kNeck + HeadPoint(glm::normalize(glm::vec3(0.0f, -0.42f, 0.91f)));
+  builder.Ellipsoid(mouth + glm::vec3(0.0f, 0.004f, -0.02f) - kNeck,
+                    glm::vec3(0.022f, 0.009f, 0.034f), 10, 6,
+                    glm::vec4(kMouthColor, 0.0f), SkinnedModel::kMouth, kHead);
+  builder.FurryEllipsoid(
+      mouth + glm::vec3(0.0f, -0.006f, -0.022f) - skeleton.jaw,
+      glm::vec3(0.027f, 0.013f, 0.04f), kWhiteColor * 0.8f, 0.12f,
+      kBackwards - 0.5f * kUp, kJaw);
 
-  for (float side : {1.0f, -1.0f}) {
+  for (int side = 0; side < 2; ++side) {
+    const float sign = side == 0 ? 1.0f : -1.0f;
     // Small dark eyes in the stripes
-    glm::vec3 eye = glm::normalize(glm::vec3(0.5f * side, 0.48f, 0.72f));
-    builder.Eye(HeadPoint(eye) - eye * 0.006f,
-                glm::normalize(glm::vec3(0.4f * side, 0.1f, 0.9f)), kEyeRadius,
-                kHead);
+    builder.Eye(glm::vec3(0.0f),
+                glm::normalize(glm::vec3(0.4f * sign, 0.1f, 0.9f)), kEyeRadius,
+                kEyeLeft + side);
 
     // Small round ears where the stripes end, black with white tips
-    glm::vec3 ear_direction =
-        glm::normalize(glm::vec3(0.72f * side, 0.62f, -0.3f));
-    glm::vec3 ear = HeadPoint(ear_direction);
     std::size_t first = builder.Sphere(12, 8, [&](glm::vec3 d) {
-      const glm::vec3 radii(0.026f, 0.028f, 0.012f);
+      const glm::vec3 radii(0.026f, 0.028f, d.z > 0.0f ? 0.006f : 0.012f);
       glm::vec3 normal = glm::normalize(d / radii);
       glm::vec3 color =
           glm::mix(kBlackColor, kWhiteColor, glm::smoothstep(0.3f, 0.8f, d.y));
-      return builder.Add(ear + glm::vec3(0.0f, 0.012f, 0.0f) + d * radii,
-                         normal, glm::vec4(color, 0.15f), SkinnedModel::kFur,
-                         kHead, false,
+      return builder.Add(glm::vec3(0.0f, 0.012f, 0.0f) + d * radii, normal,
+                         glm::vec4(color, 0.15f), SkinnedModel::kFur,
+                         kEarLeft + side, false,
                          FurryModelBuilder::CombAlong(normal, kUp));
     });
     builder.GrowFur(first, builder.TriangleCount());
   }
 
-  // Legs (in the space of their joints): the hind legs have thicker thighs
-  for (int part : {kFrontLeft, kFrontRight}) {
-    AddLeg(builder, glm::vec3(0.05f, 0.075f, 0.055f), part);
-  }
-  for (int part : {kHindLeft, kHindRight}) {
-    AddLeg(builder, glm::vec3(0.058f, 0.085f, 0.07f), part);
+  // Short, strong black legs with broad paws, the front ones with long claws
+  // for digging; the hind legs have thicker thighs
+  PawShape paw{.length = 0.04f,
+               .width = 0.034f,
+               .height = 0.03f,
+               .heel = 0.018f,
+               .color = kBlackColor,
+               .fur = 0.2f,
+               .toes = {.count = 5,
+                        .spread = 0.5f,
+                        .length = 0.022f,
+                        .thickness = 0.0095f,
+                        .claw = 0.03f,
+                        .color = kBlackColor,
+                        .claw_color = kClawColor}};
+  PawShape hind_paw = paw;
+  hind_paw.length = 0.055f;
+  hind_paw.toes.claw = 0.016f;
+  for (int leg = 0; leg < kLegCount; ++leg) {
+    bool front = leg < 2;
+    LegShape shape{.root = front ? 0.052f : 0.062f,
+                   .thigh = front ? 0.054f : 0.07f,
+                   .knee = front ? 0.043f : 0.046f,
+                   .shin = 0.036f,
+                   .ankle = 0.029f,
+                   .upper_color = kBlackColor,
+                   .lower_color = kBlackColor,
+                   .upper_fur = 0.5f,
+                   .lower_fur = 0.28f};
+    AddLeg(builder, skeleton, leg, shape, front ? paw : hind_paw);
   }
 
-  // The short, pale tail (in the space of the tail, it reaches into the body)
-  builder.FurryEllipsoid(glm::vec3(0.0f, -0.025f, -0.05f),
-                         glm::vec3(0.035f, 0.032f, 0.085f), kTailColor, 0.8f,
-                         kBackwards - 0.3f * kUp, kTail);
+  // The short, pale tail
+  builder.Loft({{{0.0f, 0.205f, -0.24f}, 0.035f, 0.032f, 0.032f},
+                {{0.0f, 0.205f, -0.31f}, 0.036f, 0.032f, 0.032f},
+                {{0.0f, 0.195f, -0.38f}, 0.03f, 0.026f, 0.026f},
+                {{0.0f, 0.18f, -0.44f}, 0.014f, 0.013f, 0.013f}},
+               {{kBody, 0.0f},
+                {kTail, 0.5f, 0.4f},
+                {kTailMiddle, 1.45f, 0.5f},
+                {kTailTip, 2.3f, 0.5f}},
+               12, 3, [](const LoftPoint& point) {
+                 return LoftLook{glm::vec4(kTailColor, 0.8f),
+                                 point.along - 0.3f * kUp, 0.3f};
+               });
   return model;
 }
 

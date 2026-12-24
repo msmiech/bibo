@@ -22,6 +22,9 @@ namespace scene {
  * come and go where the camera does not see it. So the whole island is
  * inhabited for the price of a handful of animals.
  *
+ * They warn each other: when one runs away from the bear, the others of its
+ * kind close to it stop and look, the gulls take off together.
+ *
  * The animals close to the bear and the ones the camera sees are updated in
  * every frame, the others only every few frames (with the time that passed).
  */
@@ -45,6 +48,9 @@ class Wildlife {
   // only updated every kFarInterval frames
   static constexpr float kNearDistance = 40.0f;
   static constexpr int kFarInterval = 4;
+  // Animals notice within this distance when another one of their kind gets
+  // frightened (gulls stand further apart than they hear each other)
+  static constexpr float kAlarmDistance = 16.0f, kFlockDistance = 10.0f;
 
   /**
    * A place where an animal of a kind lives
@@ -65,6 +71,8 @@ class Wildlife {
     // Where squirrels and badgers can walk, what is in their way
     Roamer::Ground ground;
     Roamer::Path path;
+    // The trees that the squirrels climb (nullptr: none)
+    Roamer::Trees trees;
     // Where a gull can stand, and what is under it in the air
     Seagull::Ground shore;
     Seagull::Surface surface;
@@ -143,6 +151,10 @@ class Wildlife {
   bool Settle(Resident& resident, const Den& den);
   void Leave(Resident& resident);
   void Advance(Resident& resident, float time_delta, glm::vec3 bear_head);
+  /**
+   * Who got frightened in this update warns the others
+   */
+  void SpreadAlarms(glm::vec3 bear);
   /**
    * The animals far behind the bear leave, the free ones settle at the dens
    * around it

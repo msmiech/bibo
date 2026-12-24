@@ -65,14 +65,27 @@ float SalmonProfile(float z) {
 }
 const float kSalmonHeight = 0.15f, kSalmonWidth = 0.09f;
 
-glm::vec3 SalmonColor(glm::vec3 direction) {
-  // Dark blue back, pink sides, white belly
-  if (direction.y > 0.0f) {
-    return glm::mix(Rgb(238, 158, 142), Rgb(58, 78, 98),
-                    glm::smoothstep(0.25f, 0.7f, direction.y));
+glm::vec3 SalmonColor(glm::vec3 direction, float z) {
+  // Dark blue back, pink sides with a silver line, white belly
+  const glm::vec3 side = Rgb(238, 158, 142);
+  if (direction.y < 0.0f) {
+    return glm::mix(side, Rgb(242, 240, 236),
+                    glm::smoothstep(0.1f, 0.6f, -direction.y));
   }
-  return glm::mix(Rgb(238, 158, 142), Rgb(242, 240, 236),
-                  glm::smoothstep(0.1f, 0.6f, -direction.y));
+  glm::vec3 color = glm::mix(side, Rgb(58, 78, 98),
+                             glm::smoothstep(0.25f, 0.7f, direction.y));
+  color = glm::mix(
+      color, Rgb(220, 214, 214),
+      0.6f *
+          (1.0f - glm::smoothstep(0.03f, 0.1f, std::abs(direction.y - 0.1f))));
+  // Dark spots on the back, in rows that are shifted against each other
+  float around = std::atan2(direction.y, std::abs(direction.x));
+  glm::vec2 cell(z * 15.0f, around * 3.4f);
+  cell.x += 0.5f * std::floor(cell.y);
+  glm::vec2 offset = glm::fract(cell) - 0.5f;
+  float spot = 1.0f - glm::smoothstep(0.17f, 0.33f, glm::length(offset));
+  return glm::mix(color, Rgb(30, 38, 50),
+                  0.75f * spot * glm::smoothstep(0.3f, 0.5f, direction.y));
 }
 
 /**
@@ -82,7 +95,7 @@ glm::vec3 SalmonColor(glm::vec3 direction) {
  */
 void AddSalmonPart(MeshBuilder& builder, float from, float to, bool cap_from,
                    bool cap_to, float shift) {
-  const int sides = 14, rings = 10;
+  const int sides = 40, rings = 28;
   std::uint32_t first =
       static_cast<std::uint32_t>(builder.mesh.vertices.size());
   for (int k = 0; k <= rings; ++k) {
@@ -100,7 +113,7 @@ void AddSalmonPart(MeshBuilder& builder, float from, float to, bool cap_from,
       glm::vec3 normal(direction.x / kSalmonWidth, direction.y / kSalmonHeight,
                        0.0f);
       normal = glm::normalize(normal) - glm::vec3(0.0f, 0.0f, slope * 0.6f);
-      builder.Add(position, normal, glm::vec2(0.0f), SalmonColor(direction),
+      builder.Add(position, normal, glm::vec2(0.0f), SalmonColor(direction, z),
                   world::kVegetationGlossy, 0.0f, 0.0f,
                   glm::mix(0.75f, 1.0f, 0.5f + 0.5f * direction.y));
     }
@@ -208,6 +221,45 @@ world::VegetationMesh BuildSalmonHead() {
                  glm::vec3(0.008f, 0.019f, 0.019f), 8, 5,
                  world::kVegetationGlossy, Rgb(15, 15, 20));
   }
+  for (float side : {1.0f, -1.0f}) {
+    // The edge of the gill cover
+    const float gill_z = 0.245f;
+    const float gill = SalmonProfile(gill_z);
+    AddEllipsoid(builder,
+                 glm::vec3(side * kSalmonWidth * gill * 0.93f, -0.012f, gill_z),
+                 glm::vec3(0.01f, 0.062f, 0.012f), 8, 8,
+                 world::kVegetationGlossy, Rgb(196, 112, 104));
+  }
+  // The mouth: the lower jaw of a salmon hooks up in front of the upper one
+  AddEllipsoid(builder, glm::vec3(0.0f, -0.024f, 0.445f),
+               glm::vec3(0.03f, 0.014f, 0.062f), 12, 8,
+               world::kVegetationGlossy, Rgb(214, 196, 188));
+  AddEllipsoid(builder, glm::vec3(0.0f, -0.01f, 0.5f),
+               glm::vec3(0.012f, 0.018f, 0.011f), 8, 6,
+               world::kVegetationGlossy, Rgb(206, 176, 164));
+  AddEllipsoid(builder, glm::vec3(0.0f, -0.009f, 0.455f),
+               glm::vec3(0.033f, 0.004f, 0.045f), 10, 6,
+               world::kVegetationPlain, Rgb(70, 32, 34));
+  return builder.Finish();
+}
+
+/**
+ * Skin around a joint, just under the surface of the parts it connects: it
+ * fills the gap that opens between them when the fish bends
+ */
+world::VegetationMesh BuildSalmonJoint(float z) {
+  MeshBuilder builder;
+  const float profile = 0.985f * SalmonProfile(z);
+  AddEllipsoid(builder, glm::vec3(0.0f),
+               glm::vec3(kSalmonWidth * profile, kSalmonHeight * profile,
+                         kSalmonWidth * profile),
+               28, 16, world::kVegetationGlossy, [z](glm::vec3 direction) {
+                 glm::vec2 around(direction.x, direction.y);
+                 float length = glm::length(around);
+                 return SalmonColor(
+                     glm::vec3(length > 1e-3f ? around / length : around, 0.0f),
+                     z);
+               });
   return builder.Finish();
 }
 
@@ -219,6 +271,22 @@ world::VegetationMesh BuildSalmonBody() {
          {glm::vec3(0.0f, top, -0.08f), glm::vec3(0.0f, top + 0.085f, -0.04f),
           glm::vec3(0.0f, top + 0.02f, 0.12f)},
          Rgb(62, 82, 104));
+  // The fins at its sides behind the head, spread, and the ones at the belly
+  const glm::vec3 fin = Rgb(176, 128, 126);
+  for (float side : {1.0f, -1.0f}) {
+    AddFin(builder,
+           {glm::vec3(side * 0.07f, -0.055f, 0.175f),
+            glm::vec3(side * 0.165f, -0.105f, 0.1f),
+            glm::vec3(side * 0.155f, -0.115f, 0.06f),
+            glm::vec3(side * 0.072f, -0.065f, 0.125f)},
+           fin);
+    AddFin(builder,
+           {glm::vec3(side * 0.035f, -0.13f, -0.02f),
+            glm::vec3(side * 0.085f, -0.185f, -0.075f),
+            glm::vec3(side * 0.07f, -0.18f, -0.095f),
+            glm::vec3(side * 0.03f, -0.125f, -0.07f)},
+           fin);
+  }
   return builder.Finish();
 }
 
@@ -234,6 +302,18 @@ world::VegetationMesh BuildSalmonTail() {
           glm::vec3(0.0f, -0.02f, -0.53f + shift),
           glm::vec3(0.0f, -0.15f, -0.6f + shift)},
          Rgb(70, 88, 110));
+  // The small fat fin on its back and the one under the tail
+  AddFin(builder,
+         {glm::vec3(0.0f, 0.075f, -0.27f + shift),
+          glm::vec3(0.0f, 0.118f, -0.325f + shift),
+          glm::vec3(0.0f, 0.066f, -0.31f + shift)},
+         Rgb(62, 82, 104));
+  AddFin(builder,
+         {glm::vec3(0.0f, -0.09f, -0.22f + shift),
+          glm::vec3(0.0f, -0.165f, -0.3f + shift),
+          glm::vec3(0.0f, -0.145f, -0.325f + shift),
+          glm::vec3(0.0f, -0.06f, -0.31f + shift)},
+         Rgb(176, 128, 126));
   return builder.Finish();
 }
 
@@ -242,65 +322,146 @@ const glm::vec3 kGullWhite = Rgb(244, 244, 240);
 const glm::vec3 kGullGray = Rgb(118, 130, 146);
 const glm::vec3 kGullBlack = Rgb(28, 28, 32);
 
+const glm::vec3 kGullYellow = Rgb(240, 190, 48);
+const glm::vec3 kGullSkin = Rgb(232, 170, 128);
+
 world::VegetationMesh BuildSeagullBody() {
   MeshBuilder builder;
-  // The gray back between the wings
-  AddEllipsoid(builder, glm::vec3(0.0f), glm::vec3(0.075f, 0.075f, 0.2f), 14,
-               10, world::kVegetationPlain, [](glm::vec3 direction) {
+  // The gray back between the wings, slimmer towards the tail
+  AddEllipsoid(builder, glm::vec3(0.0f, 0.0f, 0.01f),
+               glm::vec3(0.077f, 0.076f, 0.19f), 20, 14,
+               world::kVegetationPlain, [](glm::vec3 direction) {
                  return glm::mix(kGullWhite, kGullGray,
                                  glm::smoothstep(0.35f, 0.7f, direction.y) *
                                      glm::smoothstep(0.75f, 0.2f, direction.z));
                });
-  // Head, with the neck in the body
-  AddEllipsoid(builder, glm::vec3(0.0f, 0.065f, 0.185f),
-               glm::vec3(0.05f, 0.052f, 0.065f), 12, 8, world::kVegetationPlain,
+  AddEllipsoid(builder, glm::vec3(0.0f, 0.006f, -0.14f),
+               glm::vec3(0.05f, 0.045f, 0.12f), 14, 10, world::kVegetationPlain,
                kGullWhite);
-  // The yellow beak with its red spot at the tip
-  AddEllipsoid(builder, glm::vec3(0.0f, 0.055f, 0.265f),
-               glm::vec3(0.013f, 0.016f, 0.05f), 8, 6, world::kVegetationPlain,
-               Rgb(240, 196, 48));
-  AddEllipsoid(builder, glm::vec3(0.0f, 0.044f, 0.3f),
-               glm::vec3(0.009f, 0.012f, 0.014f), 6, 4, world::kVegetationPlain,
-               Rgb(226, 90, 40));
-  for (float side : {1.0f, -1.0f}) {
-    AddEllipsoid(builder, glm::vec3(side * 0.04f, 0.082f, 0.215f),
-                 glm::vec3(0.008f, 0.01f, 0.01f), 6, 4,
-                 world::kVegetationGlossy, Rgb(20, 18, 16));
+  // The breast rises to the neck
+  AddEllipsoid(builder, glm::vec3(0.0f, 0.03f, 0.115f),
+               glm::vec3(0.056f, 0.062f, 0.075f), 14, 10,
+               world::kVegetationPlain, kGullWhite);
+  // The fan of the tail: feathers next to each other
+  for (int i = -3; i <= 3; ++i) {
+    float angle = 0.1f * static_cast<float>(i);
+    float length = 0.095f - 0.0035f * static_cast<float>(i * i);
+    AddEllipsoid(builder,
+                 glm::vec3(std::sin(angle) * 0.15f,
+                           0.012f + 0.0015f * static_cast<float>(i % 2),
+                           -0.2f - 0.055f * std::cos(angle)),
+                 glm::vec3(0.0135f, 0.0045f, length), 8, 6,
+                 world::kVegetationPlain,
+                 kGullWhite * (i % 2 == 0 ? 1.0f : 0.93f));
   }
-  // The fan of the tail
-  AddEllipsoid(builder, glm::vec3(0.0f, 0.012f, -0.225f),
-               glm::vec3(0.06f, 0.012f, 0.1f), 10, 6, world::kVegetationPlain,
+  return builder.Finish();
+}
+
+world::VegetationMesh BuildSeagullHead() {
+  MeshBuilder builder;
+  // The neck, which comes out of the body, and the head
+  AddEllipsoid(builder, glm::vec3(0.0f, 0.004f, 0.015f),
+               glm::vec3(0.043f, 0.05f, 0.05f), 14, 10, world::kVegetationPlain,
                kGullWhite);
+  AddEllipsoid(builder, glm::vec3(0.0f, 0.043f, 0.055f),
+               glm::vec3(0.043f, 0.044f, 0.057f), 16, 12,
+               world::kVegetationPlain, kGullWhite);
+  // The upper half of the beak with its hooked tip
+  AddEllipsoid(builder, glm::vec3(0.0f, 0.04f, 0.122f),
+               glm::vec3(0.0115f, 0.0115f, 0.048f), 10, 8,
+               world::kVegetationPlain, kGullYellow);
+  AddEllipsoid(builder, glm::vec3(0.0f, 0.033f, 0.164f),
+               glm::vec3(0.0075f, 0.0125f, 0.0095f), 8, 6,
+               world::kVegetationPlain, kGullYellow * 0.92f);
+  for (float side : {1.0f, -1.0f}) {
+    // The nostrils, and pale eyes with a red ring
+    AddEllipsoid(builder, glm::vec3(side * 0.0095f, 0.043f, 0.125f),
+                 glm::vec3(0.0025f, 0.002f, 0.008f), 6, 4,
+                 world::kVegetationPlain, Rgb(120, 86, 30));
+    AddEllipsoid(builder, glm::vec3(side * 0.0365f, 0.055f, 0.073f),
+                 glm::vec3(0.0055f, 0.0115f, 0.0115f), 10, 6,
+                 world::kVegetationPlain, Rgb(206, 84, 44));
+    AddEllipsoid(builder, glm::vec3(side * 0.0378f, 0.055f, 0.0735f),
+                 glm::vec3(0.0058f, 0.0095f, 0.0095f), 10, 6,
+                 world::kVegetationGlossy, Rgb(236, 216, 130));
+    AddEllipsoid(builder, glm::vec3(side * 0.0405f, 0.055f, 0.0745f),
+                 glm::vec3(0.0045f, 0.0058f, 0.0058f), 8, 5,
+                 world::kVegetationGlossy, Rgb(12, 11, 10));
+  }
+  return builder.Finish();
+}
+
+world::VegetationMesh BuildSeagullBeak() {
+  MeshBuilder builder;
+  // With the red spot that the chicks peck at
+  AddEllipsoid(builder, glm::vec3(0.0f, 0.0f, 0.031f),
+               glm::vec3(0.0095f, 0.0075f, 0.041f), 10, 8,
+               world::kVegetationPlain, kGullYellow * 0.96f);
+  AddEllipsoid(builder, glm::vec3(0.0f, -0.0035f, 0.056f),
+               glm::vec3(0.0085f, 0.0065f, 0.0095f), 8, 6,
+               world::kVegetationPlain, Rgb(222, 60, 34));
   return builder.Finish();
 }
 
 world::VegetationMesh BuildSeagullFoldedWings() {
   MeshBuilder builder;
-  // They lie on the sides of the back, the black tips reach over the tail
+  // They lie on the sides of the back: gray with a white edge, the black tips
+  // with white spots cross over the tail
   for (float side : {1.0f, -1.0f}) {
-    AddEllipsoid(builder, glm::vec3(side * 0.062f, 0.028f, -0.075f),
-                 glm::vec3(0.028f, 0.062f, 0.215f), 10, 8,
+    AddEllipsoid(builder, glm::vec3(side * 0.058f, 0.03f, -0.045f),
+                 glm::vec3(0.028f, 0.058f, 0.18f), 14, 14,
                  world::kVegetationPlain, [](glm::vec3 direction) {
-                   return glm::mix(kGullGray, kGullBlack,
-                                   glm::smoothstep(-0.45f, -0.7f, direction.z));
+                   float edge = glm::smoothstep(-0.5f, -0.62f, direction.y) +
+                                glm::smoothstep(-0.8f, -0.88f, direction.z);
+                   return glm::mix(kGullGray, kGullWhite, std::min(edge, 1.0f));
                  });
+    for (int feather = 0; feather < 3; ++feather) {
+      const float f = static_cast<float>(feather);
+      const glm::vec3 center(side * (0.034f - 0.006f * f), 0.03f + 0.007f * f,
+                             -0.2f - 0.028f * f);
+      AddEllipsoid(builder, center, glm::vec3(0.009f, 0.013f, 0.085f), 8, 10,
+                   world::kVegetationPlain, [](glm::vec3 direction) {
+                     return direction.z < -0.86f ? kGullWhite : kGullBlack;
+                   });
+    }
   }
   return builder.Finish();
 }
 
-world::VegetationMesh BuildSeagullLegs() {
+world::VegetationMesh BuildSeagullLeg() {
   MeshBuilder builder;
-  const glm::vec3 skin = Rgb(232, 170, 128);
-  const float half = 0.5f * kSeagullStandHeight;
-  for (float side : {1.0f, -1.0f}) {
-    AddEllipsoid(builder, glm::vec3(side * 0.03f, -half - 0.02f, -0.01f),
-                 glm::vec3(0.007f, half - 0.02f, 0.007f), 6, 4,
-                 world::kVegetationPlain, skin);
-    // Webbed feet
-    AddEllipsoid(
-        builder, glm::vec3(side * 0.03f, -kSeagullStandHeight + 0.006f, 0.015f),
-        glm::vec3(0.024f, 0.006f, 0.036f), 8, 4, world::kVegetationPlain, skin);
+  const float ground = -kSeagullStandHeight - kSeagullHip.y;
+  // White down at the thigh, a thin leg with a knobbly joint
+  AddEllipsoid(builder, glm::vec3(0.0f, -0.018f, 0.0f),
+               glm::vec3(0.018f, 0.032f, 0.022f), 10, 8,
+               world::kVegetationPlain, kGullWhite);
+  AddEllipsoid(builder, glm::vec3(0.0f, 0.5f * (ground - 0.03f), 0.0f),
+               glm::vec3(0.0058f, 0.5f * (-ground - 0.03f), 0.0065f), 8, 6,
+               world::kVegetationPlain, kGullSkin);
+  AddEllipsoid(builder, glm::vec3(0.0f, -0.06f, -0.001f), glm::vec3(0.0085f), 8,
+               6, world::kVegetationPlain, kGullSkin * 0.92f);
+  // The foot: three toes with webs between them and a small one behind
+  AddEllipsoid(builder, glm::vec3(0.0f, ground + 0.004f, 0.026f),
+               glm::vec3(0.023f, 0.003f, 0.028f), 12, 4,
+               world::kVegetationPlain, kGullSkin * 0.9f);
+  for (int toe = -1; toe <= 1; ++toe) {
+    const float angle = 0.5f * static_cast<float>(toe);
+    for (float along : {0.012f, 0.027f, 0.042f}) {
+      AddEllipsoid(builder,
+                   glm::vec3(std::sin(angle) * along, ground + 0.0055f,
+                             std::cos(angle) * along),
+                   glm::vec3(0.0055f, 0.0055f, 0.0105f), 6, 4,
+                   world::kVegetationPlain, kGullSkin);
+    }
+    AddEllipsoid(builder,
+                 glm::vec3(std::sin(angle) * 0.054f, ground + 0.004f,
+                           std::cos(angle) * 0.054f),
+                 glm::vec3(0.0028f, 0.003f, 0.006f), 6, 4,
+                 world::kVegetationPlain, kGullBlack);
   }
+  AddEllipsoid(builder, glm::vec3(0.0f, ground + 0.007f, -0.009f),
+               glm::vec3(0.004f, 0.004f, 0.009f), 6, 4, world::kVegetationPlain,
+               kGullSkin);
   return builder.Finish();
 }
 
@@ -317,7 +478,8 @@ world::VegetationMesh BuildSeagullWing(float side, float length, float chord,
                                        float taper, float sweep,
                                        float black_from) {
   MeshBuilder builder;
-  const int stations = 9, around = 10;
+  const int stations = 40, around = 12;
+  const float feathers = 9.0f;  // the ends of the feathers at the rear edge
   std::uint32_t first =
       static_cast<std::uint32_t>(builder.mesh.vertices.size());
   for (int i = 0; i <= stations; ++i) {
@@ -327,7 +489,10 @@ world::VegetationMesh BuildSeagullWing(float side, float length, float chord,
                   std::pow(std::max(0.0f, std::sin(kPi * s)), 0.35f);
     float thickness = 0.085f * width + 0.001f;
     // The front edge is straight (swept back), the rear edge follows the width
-    float middle = 0.07f - sweep * s * s - 0.5f * width;
+    const float front = 0.07f - sweep * s * s;
+    const float notch = std::abs(std::sin(kPi * feathers * s));
+    width *= 0.93f + 0.07f * std::pow(notch, 0.5f);
+    float middle = front - 0.5f * width;
     for (int j = 0; j <= around; ++j) {
       float angle = 2.0f * kPi * static_cast<float>(j % around) /
                     static_cast<float>(around);
@@ -339,6 +504,9 @@ world::VegetationMesh BuildSeagullWing(float side, float length, float chord,
       glm::vec3 color = top ? kGullGray : kGullWhite;
       if (std::cos(angle) < -0.75f) {
         color = kGullWhite;  // the rear edge
+      } else if (top) {
+        // The feathers lie on each other
+        color *= 0.9f + 0.1f * std::pow(notch, 0.3f);
       }
       if (s > black_from) {
         // Black tip with a white spot at the very end
@@ -367,6 +535,10 @@ world::VegetationMesh BuildCreatureModel(CreatureModel model) {
   switch (model) {
     case CreatureModel::kSalmonHead:
       return BuildSalmonHead();
+    case CreatureModel::kSalmonNeck:
+      return BuildSalmonJoint(kSalmonHeadJoint);
+    case CreatureModel::kSalmonWaist:
+      return BuildSalmonJoint(kSalmonTailJoint);
     case CreatureModel::kSalmonBody:
       return BuildSalmonBody();
     case CreatureModel::kSalmonTail:
@@ -385,8 +557,18 @@ world::VegetationMesh BuildCreatureModel(CreatureModel model) {
       return BuildSeagullBody();
     case CreatureModel::kSeagullFoldedWings:
       return BuildSeagullFoldedWings();
-    case CreatureModel::kSeagullLegs:
-      return BuildSeagullLegs();
+    case CreatureModel::kSeagullLeg:
+      return BuildSeagullLeg();
+    case CreatureModel::kSeagullHead:
+      return BuildSeagullHead();
+    case CreatureModel::kSeagullBeak:
+      return BuildSeagullBeak();
+    case CreatureModel::kClod: {
+      MeshBuilder builder;
+      AddEllipsoid(builder, glm::vec3(0.0f), glm::vec3(1.0f, 0.8f, 0.9f), 6, 5,
+                   world::kVegetationPlain, Rgb(92, 68, 48));
+      return builder.Finish();
+    }
     case CreatureModel::kSeagullWingInnerLeft:
     case CreatureModel::kSeagullWingInnerRight:
       return BuildSeagullWing(

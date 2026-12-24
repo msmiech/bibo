@@ -7,16 +7,20 @@
 namespace bibo {
 namespace scene {
 /**
- * The salmon, the seagulls and the splashes of water as parts that move
- * separately, and the glowing exclamation mark above the beaver that offers a
- * quest (drawn by the CreatureRenderer, the hedgehogs and the beaver are drawn
- * like the bear, see FurryModel). In model space +Z is forward and +Y up, the
- * origin is in the middle of the fish, which is 1 long, and in the middle of
- * the body of the seagull, which is about 0.55 long.
+ * The salmon, the seagulls, the splashes of water and the crumbs of earth as
+ * parts that move separately, and the glowing exclamation mark above the beaver
+ * that offers a quest (drawn by the CreatureRenderer, the hedgehogs and the
+ * beaver are drawn like the bear, see FurryModel). In model space +Z is forward
+ * and +Y up, the origin is in the middle of the fish, which is 1 long, and in
+ * the middle of the body of the seagull, which is about 0.55 long.
  */
 enum class CreatureModel {
   kSalmonHead,  // from the gills to the snout (eaten first)
   kSalmonBody,
+  // Skin where the head and the tail join the body (origin at the joint), only
+  // there while both sides are
+  kSalmonNeck,
+  kSalmonWaist,
   // origin at the joint to the body (z = kSalmonTailJoint of the whole fish),
   // it wiggles
   kSalmonTail,
@@ -25,12 +29,16 @@ enum class CreatureModel {
   kQuestMarker,
   // the same in blue: a quest that was completed and can be done again
   kQuestMarkerRepeatable,
-  // The seagull: the white body with the head, the yellow beak and the tail
+  kClod,  // crumb of earth that a badger throws up, radius 1
+  // The seagull: the white body with the neck and the tail
   kSeagullBody,
+  // The head with the upper half of the yellow beak (origin at the neck)
+  kSeagullHead,
+  kSeagullBeak,  // the lower half (origin at its hinge)
   // both wings folded on its back, for a gull on the ground (origin of the
   // body)
   kSeagullFoldedWings,
-  kSeagullLegs,  // hanging from the body to the ground (origin of the body)
+  kSeagullLeg,  // from the hip (the origin) to the ground
   // The spread wings of a gull in the air, each in two parts that flap
   // separately: from the shoulder (the origin) to the wrist, and from the wrist
   // (the origin) to the tip
@@ -52,6 +60,11 @@ constexpr float kSalmonTailJoint = -0.15f;
 constexpr glm::vec3 kSeagullShoulder(0.055f, 0.035f, 0.05f);
 constexpr glm::vec3 kSeagullWrist(0.27f, 0.0f, 0.01f);
 constexpr float kSeagullStandHeight = 0.19f;
+// ... the neck, the hinge of the beak in the space of the head, and the left
+// hip (the right one mirrored)
+constexpr glm::vec3 kSeagullNeck(0.0f, 0.05f, 0.135f);
+constexpr glm::vec3 kSeagullHinge(0.0f, 0.032f, 0.088f);
+constexpr glm::vec3 kSeagullHip(0.03f, -0.045f, -0.01f);
 
 /**
  * Generated, the same every time

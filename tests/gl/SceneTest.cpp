@@ -736,3 +736,66 @@ TEST_CASE(
   }
   CHECK(changed > 800 * 300 / 20);
 }
+
+TEST_CASE("Squirrels run up the trees of the forest when the bear comes close",
+          "[gl][scene][wildlife]") {
+  using bibo::scene::Roamer;
+  using bibo::scene::Squirrel;
+  GlContext gl;
+  AssetWorkingDirectory assets;
+  Shader main_shader("Shader/main_shader.vert", "Shader/main_shader.frag");
+  PhysicsWorld physics_world;
+  Scene scene(&gl.Window(), &main_shader, &physics_world);
+  const float frame = 1.0f / 60.0f;
+  const bibo::world::WorldGenerator& generator =
+      scene.GetWorld().GetGenerator();
+  auto put_bear = [&](glm::vec3 target, float distance) {
+    glm::vec2 point(target.x, target.z + distance);
+    glm::vec3 place(point.x,
+                    generator.Height(point) +
+                        bibo::scene::BearCharacter::GroundOffset() + 0.05f,
+                    point.y);
+    scene.GetWorld().EnsureCollision(place, scene.GetCamera().GetPosition());
+    scene.GetBear().GetCharacter().PlaceAt(place, target - place);
+  };
+  scene.Update(frame);
+  const std::vector<Squirrel>& squirrels =
+      scene.GetActors().GetWildlife().GetSquirrels();
+  int chased = 0, climbed = 0;
+  for (std::size_t i = 0; i < squirrels.size(); ++i) {
+    const Squirrel& squirrel = squirrels[i];
+    if (!squirrel.IsVisible()) {
+      continue;
+    }
+    // From out of its sight, then right next to it
+    put_bear(squirrel.GetPosition(), 14.0f);
+    for (int k = 0; k < 30; ++k) {
+      scene.Update(frame);
+    }
+    put_bear(squirrel.GetPosition(), 3.5f);
+    ++chased;
+    bool up = false;
+    for (int k = 0; k < 4 * 60; ++k) {
+      scene.Update(frame);
+      if (squirrel.GetActivity() == Roamer::Activity::kClimbing &&
+          squirrel.GetActivityTime() > 1.0f) {
+        // On the bark of something that stands there
+        up = true;
+        glm::vec3 inwards =
+            squirrel.GetPose()[0] * glm::vec4(0.0f, -1.0f, 0.0f, 0.0f);
+        bibo::physics::RayHit hit;
+        glm::vec3 position = squirrel.GetPosition();
+        inwards = glm::normalize(glm::vec3(inwards.x, 0.0f, inwards.z));
+        REQUIRE(physics_world.CastRay(position - 0.4f * inwards, 0.8f * inwards,
+                                      hit, true));
+        REQUIRE(glm::distance(hit.position, position) < 0.15f);
+        REQUIRE(position.y >
+                generator.Height(glm::vec2(position.x, position.z)) + 1.0f);
+      }
+    }
+    climbed += up ? 1 : 0;
+  }
+  CAPTURE(chased, climbed);
+  CHECK(chased > 0);
+  CHECK(climbed > 0);
+}

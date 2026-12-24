@@ -1,6 +1,7 @@
 #ifndef BIBO_SCENE_FURRYMODEL_HPP_
 #define BIBO_SCENE_FURRYMODEL_HPP_
 #include <cstddef>
+#include <functional>
 #include <glm/glm.hpp>
 #include <glm/gtc/constants.hpp>
 #include <vector>
@@ -11,9 +12,10 @@ namespace bibo {
 namespace scene {
 /**
  * An animal for the renderer of the bear (the same skin shading, eyes and fur
- * strands), made of rigid parts that move separately (e.g. the body and the
- * feet of a hedgehog). Drawn by the FurryRenderer. Every vertex belongs to a
- * part and is in the space of that part.
+ * strands), made of parts that move separately (e.g. the upper and the lower
+ * half of a leg). Drawn by the FurryRenderer. Every vertex belongs to a part
+ * and is in the space of that part. Close to a joint it can follow a second
+ * part as well, so the skin bends there and does not break apart.
  */
 struct FurryModel {
   // Per vertex
@@ -25,6 +27,10 @@ struct FurryModel {
   std::vector<float> surfaces;  // SkinnedModel::Surface
   // index of the part (into the matrices of FurryRenderer::SetPose)
   std::vector<int> parts;
+  // A second part that moves the vertex as well, and how much (0: not at all,
+  // 0.5: as much as its own part)
+  std::vector<int> blend_parts;
+  std::vector<float> blend_weights;
   // direction of the fur and the spines (model space)
   std::vector<glm::vec3> combs;
   std::vector<bool> spines;  // the strands of this vertex are spines (else fur)
@@ -32,6 +38,26 @@ struct FurryModel {
   // where the spines grow (3 indices per triangle)
   std::vector<unsigned int> spine_triangles;
   std::vector<unsigned int> fur_triangles;  // where the fur grows
+  // Origins of the parts in the space of the model at rest, where no part is
+  // turned (indexed by part). Empty: no vertex follows a second part.
+  std::vector<glm::vec3> joints;
+
+  /**
+   * The vertices in the space of the model at rest
+   */
+  std::vector<glm::vec3> RestPositions() const;
+
+  /**
+   * Where a vertex is and how its normal and its fur are turned
+   */
+  struct Placement {
+    glm::vec3 position;
+    glm::mat3 rotation;  // not normalized (with the scale of the parts)
+  };
+  /**
+   * @param pose Model matrix of every part, indexed by parts
+   */
+  Placement Place(std::size_t vertex, const std::vector<glm::mat4>& pose) const;
 };
 
 /**
@@ -40,6 +66,52 @@ struct FurryModel {
 class FurryModelBuilder {
  public:
   explicit FurryModelBuilder(FurryModel& model) : model_(model) {}
+
+  /**
+   * A cross section of a Loft: an ellipse whose halves can be of different
+   * height
+   */
+  struct Ring {
+    glm::vec3 center;
+    float side;  // half the width (along x)
+    // Radius on the outer and on the inner side: of a body, which runs forward,
+    // the back and the belly; of a leg, which runs down, the front and the back
+    float outer, inner;
+  };
+  /**
+   * A point on the surface of a Loft
+   */
+  struct LoftPoint {
+    float t;             // 0 at the first ring, 1 at the second one, ...
+    glm::vec3 position;  // space of the model
+    glm::vec3 along;     // the direction in which it runs
+    // Direction around the middle line (length 1): x to the left, y to the
+    // outer side
+    glm::vec2 around;
+  };
+  struct LoftLook {
+    glm::vec4 color;     // see FurryModel::colors
+    glm::vec3 comb;      // wanted direction of the fur (along the surface)
+    float fluff = 0.0f;  // how much the fur stands off the surface
+  };
+  /**
+   * Which parts move a loft: each one from its start on, with a smooth
+   * transition around it
+   */
+  struct Bone {
+    int part;
+    float start;         // like LoftPoint::t (the first bone: everything)
+    float blend = 0.5f;  // half the width of the transition
+  };
+  /**
+   * A smooth, closed surface through rings (e.g. a body from the rump to the
+   * neck, a leg, a tail), rounded off at both ends. In the space of the model
+   * at rest: FurryModel::joints must be known. It grows fur.
+   * @param around Vertices of a ring, steps: rings from one Ring to the next
+   */
+  void Loft(const std::vector<Ring>& rings, const std::vector<Bone>& bones,
+            int around, int steps,
+            const std::function<LoftLook(const LoftPoint&)>& look);
 
   /**
    * @param comb Direction of the fur (model space)
@@ -104,6 +176,12 @@ class FurryModelBuilder {
    */
   void GrowFur(std::size_t first_triangle, std::size_t last_triangle);
   /**
+   * The fur of the triangles lies along the surface in a direction (after
+   * SmoothNormals)
+   */
+  void CombFur(std::size_t first_triangle, std::size_t last_triangle,
+               glm::vec3 wanted);
+  /**
    * Sorts the triangles into spine_triangles and fur_triangles: spines where
    * most of the vertices of a triangle have spines
    */
@@ -127,6 +205,22 @@ class FurryModelBuilder {
    */
   void FurryEllipsoid(glm::vec3 center, glm::vec3 radii, glm::vec3 color,
                       float fur_length, glm::vec3 comb, int part);
+  /**
+   * The bare fingers or toes of a paw
+   */
+  struct Digits {
+    glm::vec3 base;  // where they begin
+    int count = 5;
+    float width = 0.0f;   // between the outermost ones, where they begin
+    float spread = 1.0f;  // angle between the outermost ones (radians)
+    float length = 0.03f, thickness = 0.008f;  // (radius)
+    float claw = 0.01f;                        // length of the claws
+    glm::vec3 color = glm::vec3(0.0f), claw_color = glm::vec3(0.0f);
+  };
+  /**
+   * They fan out forward and a bit down, each with a claw at its tip
+   */
+  void AddDigits(const Digits& digits, int part);
 
  private:
   FurryModel& model_;

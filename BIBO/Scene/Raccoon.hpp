@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "Actor.hpp"
+#include "Footwork.hpp"
+#include "IdleMotion.hpp"
 #include "TalkPartner.hpp"
 
 namespace bibo {
@@ -15,12 +17,13 @@ namespace scene {
 /**
  * A raccoon of the forest. Fans come out of the woods while the bear is on a
  * quest: one trots to a spot beside the way of the bear, rears up on its hind
- * legs, turns to the bear, waves its paws, hops and chatters, and trots back
- * into the woods after a while. Chonk sits at its place instead: upright on its
- * haunches, it washes its paws every now and then and looks at the bear when it
- * comes close; while it talks its mouth moves with every sound and it gestures
- * with its paws. Only the behavior, the scene draws it (FurryRenderer with the
- * RaccoonModel).
+ * legs, turns to the bear, waves its paws, claps, punches the air, hops, spins
+ * around and chatters, and trots back into the woods after a while. Chonk sits
+ * at its place instead: upright on its haunches, it washes its paws, rubs its
+ * belly or yawns every now and then, waves at the bear when it comes and looks
+ * at it while it is close; while it talks its mouth moves with every sound and
+ * it gestures with its paws. Only the behavior, the scene draws it
+ * (FurryRenderer with the RaccoonModel).
  */
 class Raccoon : public Animal, public TalkPartner {
  public:
@@ -36,6 +39,23 @@ class Raccoon : public Animal, public TalkPartner {
     kCheering,  // stands up at its spot and cheers for the bear
     kLeaving,   // trots back into the woods
     kSitting    // sits at its place (Chonk)
+  };
+
+  /**
+   * What it does with its paws
+   */
+  enum class Act {
+    kNone,
+    // Cheering
+    kWave,
+    kClap,
+    kPunch,
+    kSpin,  // a hop all around
+    // Sitting
+    kWash,
+    kRubBelly,
+    kYawn,
+    kGreet  // it waves at the bear with one paw
   };
 
   // Size of the model (RaccoonModel) in the world
@@ -103,6 +123,7 @@ class Raccoon : public Animal, public TalkPartner {
    */
   float GetUpright() const { return rear_; }
   float GetMouthOpen() const { return mouth_; }
+  Act GetAct() const { return act_; }
   /**
    * Between its eyes (world space)
    */
@@ -132,6 +153,20 @@ class Raccoon : public Animal, public TalkPartner {
 
  private:
   void SetActivity(Activity next);
+  void StartAct(Act act);
+  /**
+   * What it does next after the last act is over
+   */
+  void ChooseAct();
+  /**
+   * How much an act shows right now (0 to 1, it blends in and out)
+   */
+  float Doing(Act act) const;
+  /**
+   * How high it is above the ground, and how far it is turned while it spins
+   */
+  float GetLift() const;
+  float GetSpin() const;
   // Walks towards the target, true when it is there (or cannot go on)
   bool Walk(float time_delta, float speed);
   void TurnTo(float wanted_yaw, float rate, float time_delta);
@@ -151,7 +186,9 @@ class Raccoon : public Animal, public TalkPartner {
   glm::vec3 position_ = glm::vec3(0.0f);
   float yaw_ = 0.0f;
   float rear_ = 0.0f;  // 0 to 1: upright
-  float gait_phase_ = 0.0f, stride_ = 0.0f;
+  Footwork feet_;
+  float speed_ = 0.0f, stride_ = 0.0f, turn_ = 0.0f;
+  Spring tail_side_{7.0f};
   float head_yaw_ = 0.0f, head_pitch_ = 0.0f;
   float time_ = 0.0f;
   bool talking_ = false;
@@ -160,7 +197,9 @@ class Raccoon : public Animal, public TalkPartner {
   float nod_ = 0.0f;
   float hop_time_ = -1.0f, next_hop_ = 1.0f;  // small hops while cheering
   float jump_time_ = -1.0f;                   // the big jump (cheer)
-  float wash_time_ = -1.0f, next_wash_ = 4.0f;
+  Act act_ = Act::kNone;
+  float act_time_ = 0.0f, next_act_ = 4.0f;
+  bool attentive_ = false;  // the bear is close
   int chatters_ = 0;
 };
 

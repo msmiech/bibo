@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "../Util/Math.hpp"
 
@@ -43,18 +44,8 @@ const glm::vec3 kTeethColor(0.62f, 0.2f,
 const glm::vec3 kMouthColor(0.1f, 0.018f, 0.015f);
 const glm::vec3 kTongueColor(0.42f, 0.12f, 0.11f);
 const glm::vec3 kClawColor(0.035f, 0.03f, 0.025f);
-
-/**
- * Direction of the fur on a surface with this normal: down the surface (along
- * the wanted direction as far as possible)
- */
-glm::vec3 CombAlong(glm::vec3 normal, glm::vec3 wanted) {
-  glm::vec3 tangent = wanted - normal * glm::dot(wanted, normal);
-  return glm::length(tangent) > 1e-4f
-             ? glm::normalize(tangent)
-             : glm::normalize(glm::cross(normal, glm::vec3(1.0f, 0.0f, 0.0f)) +
-                              glm::vec3(0.0f, -1e-3f, 0.0f));
-}
+const glm::vec3 kBarkColor(0.17f, 0.1f, 0.05f);
+const glm::vec3 kWoodColor(0.62f, 0.48f, 0.27f);
 
 float BodyRadius(glm::vec3 direction) {
   // Wider at the bottom, narrower towards the neck, the belly bulges forward
@@ -102,70 +93,26 @@ glm::vec3 EyeDirection(bool left) {
   return glm::normalize(glm::vec3(0.6f * (left ? 1.0f : -1.0f), 0.38f, 0.7f));
 }
 
-/**
- * Small dark eye, shaded like the eyes of the bear (the color is the direction
- * in eye space, gaze along +z)
- */
-void AddEye(FurryModelBuilder& builder, glm::vec3 center, glm::vec3 gaze,
-            float radius, int part) {
-  glm::vec3 x = glm::normalize(glm::cross(kUp, gaze));
-  glm::vec3 y = glm::cross(gaze, x);
-  builder.Sphere(16, 12, [&](glm::vec3 d) {
-    glm::vec4 color(
-        glm::vec3(glm::dot(d, x), glm::dot(d, y), glm::dot(d, gaze)) * 0.5f +
-            0.5f,
-        0.0f);
-    return builder.Add(center + d * radius, d, color, SkinnedModel::kEye, part);
-  });
-}
+const glm::vec3 kEarDirection = glm::normalize(glm::vec3(0.72f, 0.6f, -0.2f));
 
 /**
- * Ellipsoid with fur, combed along a direction
+ * The upper half of the body follows the chest, with a smooth transition
  */
-void AddFurryEllipsoid(FurryModelBuilder& builder, glm::vec3 center,
-                       glm::vec3 radii, glm::vec3 color, float fur_length,
-                       glm::vec3 comb, int part) {
-  std::size_t first = builder.Sphere(16, 12, [&](glm::vec3 d) {
-    glm::vec3 normal = glm::normalize(d / radii);
-    return builder.Add(center + d * radii, normal, glm::vec4(color, fur_length),
-                       SkinnedModel::kFur, part, false,
-                       CombAlong(normal, comb));
-  });
-  builder.GrowFur(first, builder.TriangleCount());
-}
-
-/**
- * Fingers or toes fanning out forward from a point, each with a claw at its tip
- * @param spread Angle between the outermost ones (radians)
- */
-void AddDigits(FurryModelBuilder& builder, glm::vec3 base, int count,
-               float spread, float length, float thickness, glm::vec3 color,
-               int part) {
-  for (int digit = 0; digit < count; ++digit) {
-    float angle =
-        spread *
-        (static_cast<float>(digit) / static_cast<float>(count - 1) - 0.5f);
-    glm::vec3 direction(std::sin(angle), -0.12f, std::cos(angle));
-    direction = glm::normalize(direction);
-    glm::vec3 x = glm::normalize(glm::cross(kUp, direction)),
-              y = glm::cross(direction, x);
-    glm::vec3 center = base + direction * (0.5f * length);
-    builder.Sphere(10, 6, [&](glm::vec3 d) {
-      glm::vec3 local =
-          d * glm::vec3(thickness, 0.8f * thickness, 0.5f * length);
-      glm::vec3 normal = glm::normalize(
-          d / glm::vec3(thickness, 0.8f * thickness, 0.5f * length));
-      return builder.Add(
-          center + x * local.x + y * local.y + direction * local.z,
-          x * normal.x + y * normal.y + direction * normal.z,
-          glm::vec4(color, 0.0f), SkinnedModel::kFur, part);
-    });
-    glm::vec3 tip = base + direction * length;
-    builder.Ellipsoid(
-        tip + direction * 0.006f - y * 0.003f,
-        glm::vec3(0.5f * thickness, 0.4f * thickness, 0.5f * thickness) +
-            glm::abs(direction) * 0.006f,
-        6, 4, glm::vec4(kClawColor, 0.0f), SkinnedModel::kClaw, part);
+void BendBody(BeaverModel& model) {
+  for (std::size_t v = 0; v < model.positions.size(); ++v) {
+    if (model.parts[v] != BeaverModel::kBody) {
+      continue;
+    }
+    float chest = glm::smoothstep(0.2f, 0.56f, model.positions[v].y);
+    if (chest > 0.5f) {
+      model.parts[v] = BeaverModel::kChest;
+      model.positions[v] -= kBeaverChest;
+      model.blend_parts[v] = BeaverModel::kBody;
+      model.blend_weights[v] = 1.0f - chest;
+    } else {
+      model.blend_parts[v] = BeaverModel::kChest;
+      model.blend_weights[v] = chest;
+    }
   }
 }
 }  // namespace
@@ -178,8 +125,37 @@ glm::vec3 BeaverModel::EyeGaze(bool left) {
   return glm::normalize(glm::vec3(0.5f * (left ? 1.0f : -1.0f), 0.08f, 0.86f));
 }
 
+const std::array<glm::vec3, BeaverModel::kPartCount>& BeaverModel::Joints() {
+  static const std::array<glm::vec3, kPartCount> kJoints = [] {
+    const glm::vec3 mirror(-1.0f, 1.0f, 1.0f);
+    std::array<glm::vec3, kPartCount> origins{};
+    origins[kHead] = kBeaverNeck;
+    origins[kJaw] = kBeaverNeck + kBeaverJaw;
+    origins[kTail] = kBeaverTail;
+    origins[kTailTip] = kBeaverTail + glm::vec3(0.0f, -0.005f, -0.17f);
+    origins[kArmLeft] = kBeaverShoulder;
+    origins[kForearmLeft] = kBeaverElbow;
+    origins[kHandLeft] = kBeaverWrist;
+    origins[kFootLeft] = kBeaverFoot;
+    origins[kEarLeft] = kBeaverNeck + HeadPoint(kEarDirection);
+    origins[kChest] = kBeaverChest;
+    for (auto [left, right] :
+         {std::pair{kArmLeft, kArmRight},
+          std::pair{kForearmLeft, kForearmRight},
+          std::pair{kHandLeft, kHandRight}, std::pair{kFootLeft, kFootRight},
+          std::pair{kEarLeft, kEarRight}}) {
+      origins[right] = origins[left] * mirror;
+    }
+    origins[kEyeLeft] = kBeaverNeck + EyeCenter(true);
+    origins[kEyeRight] = kBeaverNeck + EyeCenter(false);
+    return origins;
+  }();
+  return kJoints;
+}
+
 BeaverModel BeaverModel::Build() {
   BeaverModel model;
+  model.joints.assign(Joints().begin(), Joints().end());
   FurryModelBuilder builder(model);
 
   // Body: thick fur, darker on the back, lighter on the belly, combed down
@@ -216,9 +192,9 @@ BeaverModel BeaverModel::Build() {
   // The fur follows the smoothed normals: down on the body, backwards on the
   // head
   for (std::size_t v = 0; v < model.positions.size(); ++v) {
-    model.combs[v] = CombAlong(model.normals[v], model.parts[v] == kBody
-                                                     ? -kUp + 0.15f * kBackwards
-                                                     : kBackwards - 0.3f * kUp);
+    model.combs[v] = FurryModelBuilder::CombAlong(
+        model.normals[v], model.parts[v] == kBody ? -kUp + 0.15f * kBackwards
+                                                  : kBackwards - 0.3f * kUp);
   }
 
   // Wet black nose on top of the tip of the muzzle
@@ -244,19 +220,16 @@ BeaverModel BeaverModel::Build() {
                       kHead);
   }
 
-  for (float side : {1.0f, -1.0f}) {
+  for (int side = 0; side < 2; ++side) {
     // Small dark eyes high on the sides of the head (in the space of the eye,
     // the origin is its center)
-    bool left = side > 0.0f;
-    AddEye(builder, glm::vec3(0.0f), EyeGaze(left), kEyeRadius,
-           left ? kEyeLeft : kEyeRight);
+    builder.Eye(glm::vec3(0.0f), EyeGaze(side == 0), kEyeRadius,
+                kEyeLeft + side);
 
     // Small round ears
-    glm::vec3 ear_direction =
-        glm::normalize(glm::vec3(0.72f * side, 0.6f, -0.2f));
-    AddFurryEllipsoid(builder, HeadPoint(ear_direction),
-                      glm::vec3(0.022f, 0.036f, 0.032f), kHeadColor * 0.8f,
-                      0.15f, -kUp, kHead);
+    builder.FurryEllipsoid(glm::vec3(0.0f, 0.008f, 0.0f),
+                           glm::vec3(0.022f, 0.038f, 0.034f), kHeadColor * 0.8f,
+                           0.15f, -kUp, kEarLeft + side);
   }
 
   // Lower jaw: fills the hollow under the muzzle, furred like the head so that
@@ -264,9 +237,9 @@ BeaverModel BeaverModel::Build() {
   // lower teeth on top of it (in the space of the jaw, the origin is its hinge)
   glm::vec3 chin_center =
       hollow + glm::vec3(0.0f, -0.004f, -0.004f) - kBeaverJaw;
-  AddFurryEllipsoid(builder, chin_center, glm::vec3(0.075f, 0.042f, 0.08f),
-                    glm::mix(kHeadColor, kMuzzleColor, 0.4f), 0.35f,
-                    kBackwards - kUp, kJaw);
+  builder.FurryEllipsoid(chin_center, glm::vec3(0.075f, 0.042f, 0.08f),
+                         glm::mix(kHeadColor, kMuzzleColor, 0.4f), 0.35f,
+                         kBackwards - kUp, kJaw);
   builder.Ellipsoid(chin_center + glm::vec3(0.0f, 0.03f, 0.0f),
                     glm::vec3(0.04f, 0.014f, 0.05f), 12, 8,
                     glm::vec4(kTongueColor, 0.0f), SkinnedModel::kTongue, kJaw);
@@ -276,32 +249,56 @@ BeaverModel BeaverModel::Build() {
                       glm::vec4(kTeethColor, 0.0f), SkinnedModel::kTeeth, kJaw);
   }
 
-  // Arms (in the space of the shoulder, which is inside the chest): the upper
-  // arm grows out of the body, the wrist and the hand with bare palm, five
-  // fingers and claws at its end
-  for (int part : {kArmLeft, kArmRight}) {
-    AddFurryEllipsoid(builder, glm::vec3(0.0f, -0.06f, 0.025f),
-                      glm::vec3(0.07f, 0.15f, 0.075f),
-                      glm::mix(kBackColor, kBellyColor, 0.4f), 0.55f, -kUp,
-                      part);
-    AddFurryEllipsoid(builder, glm::vec3(0.0f, -0.175f, 0.07f),
-                      glm::vec3(0.05f, 0.06f, 0.055f),
-                      glm::mix(kBackColor, kBellyColor, 0.5f), 0.35f, -kUp,
-                      part);
-    builder.Ellipsoid(glm::vec3(0.0f, -0.212f, 0.088f),
-                      glm::vec3(0.034f, 0.018f, 0.032f), 12, 8,
-                      glm::vec4(kSkinColor, 0.0f), SkinnedModel::kFur, part);
-    AddDigits(builder, glm::vec3(0.0f, -0.216f, 0.1f), 5, 1.0f, 0.04f, 0.008f,
-              kSkinColor, part);
+  // Arms: from inside of the chest to the wrist, the hand with a bare palm,
+  // five fingers and claws at its end (in the space of the wrist)
+  using LoftPoint = FurryModelBuilder::LoftPoint;
+  using LoftLook = FurryModelBuilder::LoftLook;
+  for (int side = 0; side < 2; ++side) {
+    const glm::vec3 mirror(side == 0 ? 1.0f : -1.0f, 1.0f, 1.0f);
+    const glm::vec3 shoulder = kBeaverShoulder * mirror,
+                    elbow = kBeaverElbow * mirror,
+                    wrist = kBeaverWrist * mirror;
+    builder.Loft(
+        {{shoulder + glm::vec3(0.0f, 0.05f, 0.0f), 0.045f, 0.045f, 0.045f},
+         {shoulder, 0.072f, 0.074f, 0.074f},
+         {glm::mix(shoulder, elbow, 0.5f), 0.07f, 0.07f, 0.07f},
+         {elbow, 0.057f, 0.054f, 0.056f},
+         {glm::mix(elbow, wrist, 0.5f), 0.051f, 0.047f, 0.047f},
+         {wrist, 0.036f, 0.032f, 0.032f},
+         {glm::mix(elbow, wrist, 1.13f), 0.026f, 0.022f, 0.022f}},
+        {{kArmLeft + side, 0.0f},
+         {kForearmLeft + side, 3.0f, 0.8f},
+         {kHandLeft + side, 5.0f, 0.5f}},
+        18, 4, [](const LoftPoint& point) {
+          float down = glm::smoothstep(3.0f, 5.5f, point.t);
+          return LoftLook{
+              glm::vec4(glm::mix(glm::mix(kBackColor, kBellyColor, 0.35f),
+                                 kMuzzleColor, 0.6f * down),
+                        glm::mix(0.55f, 0.2f, down)),
+              point.along, 0.1f};
+        });
+    builder.Ellipsoid(
+        glm::vec3(0.0f, -0.008f, 0.022f), glm::vec3(0.036f, 0.02f, 0.036f), 12,
+        8, glm::vec4(kSkinColor, 0.0f), SkinnedModel::kFur, kHandLeft + side);
+    builder.AddDigits({.base = glm::vec3(0.0f, -0.008f, 0.042f),
+                       .count = 5,
+                       .width = 0.05f,
+                       .spread = 0.8f,
+                       .length = 0.05f,
+                       .thickness = 0.0092f,
+                       .claw = 0.02f,
+                       .color = kSkinColor,
+                       .claw_color = kClawColor},
+                      kHandLeft + side);
   }
 
   // Hind legs (in the space of the foot, the origin on the ground under the
   // heel): the shin rises into the haunch, the large foot lies flat on the
   // ground with five long toes webbed together and claws
   for (int part : {kFootLeft, kFootRight}) {
-    AddFurryEllipsoid(builder, glm::vec3(0.0f, 0.085f, 0.0f),
-                      glm::vec3(0.075f, 0.1f, 0.085f), kBackColor, 0.55f, -kUp,
-                      part);
+    builder.FurryEllipsoid(glm::vec3(0.0f, 0.085f, 0.0f),
+                           glm::vec3(0.075f, 0.1f, 0.085f), kBackColor, 0.55f,
+                           -kUp, part);
     builder.Ellipsoid(glm::vec3(0.0f, 0.022f, 0.08f),
                       glm::vec3(0.065f, 0.022f, 0.12f), 16, 8,
                       glm::vec4(kSkinColor, 0.0f), SkinnedModel::kFur, part);
@@ -309,19 +306,28 @@ BeaverModel BeaverModel::Build() {
     builder.Ellipsoid(
         glm::vec3(0.0f, 0.012f, 0.19f), glm::vec3(0.1f, 0.01f, 0.085f), 16, 6,
         glm::vec4(kSkinColor * 0.8f, 0.0f), SkinnedModel::kFur, part);
-    AddDigits(builder, glm::vec3(0.0f, 0.025f, 0.15f), 5, 0.95f, 0.13f, 0.014f,
-              kSkinColor, part);
+    builder.AddDigits({.base = glm::vec3(0.0f, 0.025f, 0.15f),
+                       .count = 5,
+                       .width = 0.05f,
+                       .spread = 0.75f,
+                       .length = 0.125f,
+                       .thickness = 0.0145f,
+                       .claw = 0.02f,
+                       .color = kSkinColor,
+                       .claw_color = kClawColor},
+                      part);
   }
 
   // Tail: a furry root that grows out of the back of the body (part of the
   // body) and the flat, oval paddle with scales lying on the ground behind it
   // (in the space of the tail, which turns at the end of the root)
-  AddFurryEllipsoid(builder, glm::vec3(0.0f, 0.045f, -0.34f),
-                    glm::vec3(0.085f, 0.048f, 0.17f), kBackColor, 0.45f,
-                    kBackwards, kBody);
+  builder.FurryEllipsoid(glm::vec3(0.0f, 0.045f, -0.34f),
+                         glm::vec3(0.085f, 0.048f, 0.17f), kBackColor, 0.45f,
+                         kBackwards, kBody);
   const glm::vec3 paddle_center(0.0f, -0.008f, -0.18f),
       paddle_radii(0.15f, 0.022f, 0.26f);
-  builder.Sphere(32, 16, [&](glm::vec3 d) {
+  const std::size_t first_tail_vertex = model.positions.size();
+  builder.Sphere(32, 24, [&](glm::vec3 d) {
     // Narrower where it joins the root
     float width = 0.5f + 0.5f * glm::smoothstep(0.95f, 0.2f, d.z);
     glm::vec3 position =
@@ -337,6 +343,35 @@ BeaverModel BeaverModel::Build() {
                        d / (paddle_radii * glm::vec3(width, 1.0f, 1.0f)),
                        glm::vec4(color, 0.0f), SkinnedModel::kFur, kTail);
   });
+  // It bends in the middle
+  const glm::vec3 tip = Joints()[kTailTip] - Joints()[kTail];
+  for (std::size_t v = first_tail_vertex; v < model.positions.size(); ++v) {
+    float bend =
+        glm::smoothstep(tip.z + 0.14f, tip.z - 0.14f, model.positions[v].z);
+    if (bend > 0.5f) {
+      model.parts[v] = kTailTip;
+      model.positions[v] -= tip;
+      model.blend_parts[v] = kTail;
+      model.blend_weights[v] = 1.0f - bend;
+    } else {
+      model.blend_parts[v] = kTailTip;
+      model.blend_weights[v] = bend;
+    }
+  }
+  BendBody(model);
+
+  // A stick of willow: brown bark, the ends gnawed off
+  builder.Ellipsoid(glm::vec3(0.0f), glm::vec3(0.19f, 0.017f, 0.017f), 12, 10,
+                    glm::vec4(kBarkColor, 0.0f), SkinnedModel::kFur, kStick);
+  for (float side : {1.0f, -1.0f}) {
+    builder.Ellipsoid(glm::vec3(0.15f * side, 0.0f, 0.0f),
+                      glm::vec3(0.052f, 0.0135f, 0.0135f), 10, 8,
+                      glm::vec4(kWoodColor, 0.0f), SkinnedModel::kFur, kStick);
+  }
+  // ... and a twig
+  builder.Ellipsoid(glm::vec3(-0.07f, 0.022f, 0.008f),
+                    glm::vec3(0.007f, 0.03f, 0.007f), 8, 6,
+                    glm::vec4(kBarkColor, 0.0f), SkinnedModel::kFur, kStick);
   return model;
 }
 

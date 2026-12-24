@@ -9,11 +9,13 @@ namespace bibo {
 namespace scene {
 /**
  * A European badger (Roamer): it trundles from spot to spot around its sett
- * with its nose close to the ground and digs for something to eat with its
- * front paws where it stops. When the bear comes closer it lifts its head and
- * looks at it; when the bear comes too close it trots away, not very fast. The
- * bear cannot walk through it. Only the behavior, the scene draws it
- * (FurryRenderer with the BadgerModel).
+ * with its nose close to the ground. At most spots it digs for something to eat
+ * with its front paws, so that the earth flies, and sniffs in the hole; at the
+ * others it lifts its nose into the wind or scratches itself behind the ear.
+ * When the bear comes closer it lifts its head, looks at it and sniffs; when
+ * the bear comes too close it gallops away, not very fast. The bear cannot walk
+ * through it. Only the behavior, the scene draws it (FurryRenderer with the
+ * BadgerModel).
  */
 class Badger : public Roamer {
  public:
@@ -27,7 +29,21 @@ class Badger : public Roamer {
   /**
    * @return true while it digs at a spot
    */
-  bool IsDigging() const { return GetActivity() == Activity::kResting; }
+  bool IsDigging() const {
+    return GetActivity() == Activity::kResting && GetRestCount() % 3 != 2;
+  }
+  /**
+   * @return true while it scratches itself with a hind leg
+   */
+  bool IsScratching() const;
+  /**
+   * A crumb of earth that its paws throw up behind it while it digs
+   */
+  struct Clod {
+    glm::vec3 position;
+    float size;  // radius
+  };
+  std::vector<Clod> GetClods() const;
   glm::vec3 GetColliderCenter() const override;
   float GetColliderRadius() const override;
   /**
@@ -40,7 +56,9 @@ class Badger : public Roamer {
   void Animate(float time_delta) override;
 
  private:
-  float dig_ = 0.0f;  // 0 to 1: digging
+  float dig_ = 0.0f;      // 0 to 1: digging
+  float sniff_ = 0.0f;    // 0 to 1: the nose is up in the wind
+  float scratch_ = 0.0f;  // 0 to 1: a hind leg scratches the neck
 };
 }  // namespace scene
 }  // namespace bibo

@@ -10,6 +10,7 @@
 #include <variant>
 #include <vector>
 
+#include "Audio/MusicDirector.hpp"
 #include "Audio/MusicPlayer.hpp"
 #include "Physics/Physics.hpp"
 #include "Render/DebugOutput.hpp"
@@ -79,6 +80,7 @@ void PauseUnattendedGame();
 void ResumeGame();
 void RestartGame();
 void PlaySounds(const vector<SceneEvent>& events);
+void UpdateMusic();
 void UpdateHud();
 void OnMenuAction(ui::MenuAction action);
 void KeyCallback(GLFWwindow* window, int key, int scancode, int action,
@@ -124,6 +126,7 @@ unique_ptr<Scene> game_scene;
 // The music and the sounds (not while recording: the game runs faster or slower
 // than real time then)
 unique_ptr<audio::MusicPlayer> music;
+audio::MusicDirector music_director;
 // The voices of the animals never repeat a sound right away
 audio::VariantPicker beaver_voice(audio::SoundEffect::kBeaver);
 audio::VariantPicker bear_voice(audio::SoundEffect::kBear);  // Mishka
@@ -370,8 +373,8 @@ void Init(GLFWwindow* window) {
   cout << "Loading assets from files via assimp and setting up scene..."
        << endl;
   if (!recording) {
-    // synthesizes the music while the scene loads
-    music = make_unique<audio::MusicPlayer>();
+    // The music of the main menu begins while the scene loads
+    music = make_unique<audio::MusicPlayer>(settings.music);
   }
   game_scene =
       make_unique<Scene>(window, main_shader.get(), physics_world.get());
@@ -622,6 +625,7 @@ void GameLoop() {
       }
       PlaySounds(events);
     }
+    UpdateMusic();
     UpdateHud();
     // Do drawing of game here
     Draw();
@@ -766,6 +770,30 @@ void PlaySounds(const vector<SceneEvent>& events) {
   if (splash) {
     music->Play(audio::SoundEffect::kSplash, 0, 0.8f);
   }
+}
+
+/**
+ * The music that suits what the game does
+ */
+void UpdateMusic() {
+  if (!music) {
+    return;
+  }
+  const RaceQuest::Stage race = game_scene->GetRaceQuest().GetStage();
+  const vec3 to_stones =
+      game_scene->GetActors().GetStoneCircle().GetPosition() -
+      game_scene->GetBear().GetPosition();
+  music_director.Update(
+      time_delta,
+      {.main_menu = game_state == kMainMenu,
+       .paused = game_state == kPaused,
+       .talking = game_scene->GetQuests().IsInConversation(),
+       .racing = race != RaceQuest::Stage::kIdle &&
+                 race != RaceQuest::Stage::kTalking,
+       .fishing = game_scene->GetSalmonQuest().IsActive(),
+       .in_water = game_scene->IsBearInWater(),
+       .stones_distance = glm::length(vec2(to_stones.x, to_stones.z))});
+  music->SetMusic(music_director.GetTrack(), music_director.GetLevel());
 }
 
 /**

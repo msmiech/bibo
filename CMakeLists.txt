@@ -197,8 +197,14 @@ add_library(bibo_core STATIC
 	BIBO/Animation/Skeleton.hpp
 	BIBO/Audio/Music.cpp
 	BIBO/Audio/Music.hpp
+	BIBO/Audio/MusicDirector.cpp
+	BIBO/Audio/MusicDirector.hpp
+	BIBO/Audio/MusicMix.cpp
+	BIBO/Audio/MusicMix.hpp
 	BIBO/Audio/MusicPlayer.cpp
 	BIBO/Audio/MusicPlayer.hpp
+	BIBO/Audio/MusicSynth.cpp
+	BIBO/Audio/MusicSynth.hpp
 	BIBO/Audio/SoundEffects.cpp
 	BIBO/Audio/SoundEffects.hpp
 	BIBO/Physics/Physics.cpp

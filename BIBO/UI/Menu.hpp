@@ -4,6 +4,8 @@
 
 #include <functional>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "../Util/Settings.hpp"
 #include "Hud.hpp"
@@ -23,6 +25,23 @@ enum class MenuAction {
   // Settings menu: closed, with Back or ESC, or together with all menus (Hide)
   kSettingsClosed
 };
+
+/**
+ * A line of the help (F1): what a key or button does
+ */
+struct HelpLine {
+  std::string keys;
+  std::string gamepad;  // empty: only on the keyboard or the mouse
+  std::string action;
+};
+const std::vector<HelpLine>& GetHelp();
+
+/**
+ * @return Pixels per dp (the unit of the sizes in the style sheets) for a
+ * framebuffer: 720 dp are as high as the window, and the panels of the menus
+ * also fit into a narrow one
+ */
+float MenuScale(int width, int height);
 
 /**
  * Main menu, pause menu and settings menu of the game, rendered with RmlUi on
@@ -59,6 +78,14 @@ class Menu {
    */
   bool HasHud() const;
   /**
+   * Shows or hides the controls (GetHelp) next to the HUD
+   */
+  void SetHelpVisible(bool visible);
+  /**
+   * @return false if the help could not be loaded (e.g. missing UI folder)
+   */
+  bool HasHelp() const;
+  /**
    * Returns from the settings menu to the menu it was opened from (like its
    * Back button)
    * @return false if the settings menu was not open
@@ -75,7 +102,7 @@ class Menu {
   void OnScroll(double y_offset);
   /**
    * Must be called when the framebuffer size (in pixels) changes. The menus are
-   * scaled to its height.
+   * scaled to it (MenuScale).
    */
   void OnFramebufferResized(int width, int height);
 

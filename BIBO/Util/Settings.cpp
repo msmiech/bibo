@@ -91,7 +91,10 @@ bool Settings::Load(const string& path) {
   Read(values, "camera_sensitivity", camera_sensitivity, 1, 10);
   Read(values, "invert_camera_y", invert_camera_y);
 
-  Read(values, "show_frame_time", show_frame_time);
+  // Not "show_frame_time" as in earlier versions: they showed it by default and
+  // saved that with all other settings, so it says nothing about what the
+  // player wants
+  Read(values, "show_debug_info", show_debug_info);
   Read(values, "show_help", show_help);
   Read(values, "music", music);
   Read(values, "sound_effects", sound_effects);
@@ -131,7 +134,7 @@ bool Settings::Save(const string& path) const {
       << "world_detail = " << world_detail << endl
       << "camera_sensitivity = " << camera_sensitivity << endl
       << "invert_camera_y = " << ToString(invert_camera_y) << endl
-      << "show_frame_time = " << ToString(show_frame_time) << endl
+      << "show_debug_info = " << ToString(show_debug_info) << endl
       << "show_help = " << ToString(show_help) << endl
       << "music = " << ToString(music) << endl
       << "sound_effects = " << ToString(sound_effects) << endl;

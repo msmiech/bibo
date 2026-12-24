@@ -4,6 +4,7 @@
 
 #include "Scene/Camera.hpp"
 #include "TestSupport.hpp"
+#include "Util/Input.hpp"
 
 using bibo::scene::Camera;
 using bibo::scene::ViewFrustum;
@@ -128,6 +129,20 @@ TEST_CASE("The camera is locked to the bear and does not move on its own",
   camera.Update(0.5f);  // no keys pressed
   CHECK(camera.IsLocked());
   CHECK(camera.GetPosition() == position);
+}
+
+TEST_CASE("The main menu locks a camera that was flying freely",
+          "[gl][camera]") {
+  GlContext gl;
+  Camera camera(vec3(0.0f, 1.0f, 2.0f), vec3(0.0f, 0.0f, -1.0f), kUp,
+                gl.Window());
+  bibo::input::SetScriptedKey(GLFW_KEY_L, true);
+  camera.Update(0.01f);
+  bibo::input::SetScriptedKey(GLFW_KEY_L, false);
+  REQUIRE_FALSE(camera.IsLocked());
+  camera.Lock();
+  camera.Update(0.01f);
+  CHECK(camera.IsLocked());
 }
 
 TEST_CASE(

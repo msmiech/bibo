@@ -11,6 +11,7 @@
 #include "../Util/Util.hpp"
 #include "../World/World.hpp"
 #include "Actors.hpp"
+#include "Adventure.hpp"
 #include "Bear.hpp"
 #include "Camera.hpp"
 #include "Events.hpp"
@@ -72,6 +73,11 @@ class Scene {
   Bear& GetBear() { return actors_->GetBear(); }
   const Bear& GetBear() const { return actors_->GetBear(); }
   const QuestDirector& GetQuests() const { return *quests_; }
+  /**
+   * What there is to find and to achieve outside of the quests
+   */
+  Adventure& GetAdventure() { return *adventure_; }
+  const Adventure& GetAdventure() const { return *adventure_; }
   const RaceQuest& GetRaceQuest() const { return *race_quest_; }
   const SalmonQuest& GetSalmonQuest() const { return *salmon_quest_; }
   const StonesQuest& GetStonesQuest() const { return *stones_quest_; }
@@ -141,6 +147,11 @@ class Scene {
    */
   void PlaceAtStart();
   /**
+   * The effects, what the bear finds, the encounters and the achievements
+   * @param first_event The first event of this frame in events_
+   */
+  void UpdateAdventure(float time_delta, std::size_t first_event);
+  /**
    * The camera of the conversation and the cutscene (or the camera that follows
    * the bear)
    */
@@ -169,6 +180,7 @@ class Scene {
   RaceQuest* race_quest_ = nullptr;
   SalmonQuest* salmon_quest_ = nullptr;
   StonesQuest* stones_quest_ = nullptr;
+  std::unique_ptr<Adventure> adventure_;
   std::unique_ptr<SceneRenderer> renderer_;
   EventQueue events_;
 
@@ -176,6 +188,7 @@ class Scene {
   rules::FinishLine finish_line_trigger_;
   RaceQuest::Stage last_stage_ = RaceQuest::Stage::kIdle;
   bool at_start_ = false;  // the bear reached the starting line in the cutscene
+  bool ate_salmon_ = false;  // in this frame, on the quest or not
   // after a conversation until the jump button is released (it may have
   // answered)
   bool jump_blocked_ = false;

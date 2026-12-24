@@ -7,6 +7,7 @@
 
 #include "../Physics/Physics.hpp"
 #include "../Resources/SkinnedModel.hpp"
+#include "BearAbilities.hpp"
 #include "BearRig.hpp"
 #include "Fur.hpp"
 
@@ -131,6 +132,12 @@ class BearCharacter {
    */
   void SetWaterLevel(float level) { water_level_ = level; }
   float GetWaterLevel() const { return water_level_; }
+  /**
+   * How much faster it runs and swims and how much higher it jumps (the honey,
+   * see Honeycombs)
+   */
+  void SetAbilities(const BearAbilities& abilities) { abilities_ = abilities; }
+  const BearAbilities& GetAbilities() const { return abilities_; }
   /**
    * The bear looks at a point with its head and eyes (e.g. the face of the
    * animal it talks to); it does not start idle animations meanwhile (it stops
@@ -289,6 +296,7 @@ class BearCharacter {
   float falling_time_ = 0.0f;  // getting up
   bool standing_on_ground_ = false;
   // Swimming
+  BearAbilities abilities_;
   float water_level_ = std::numeric_limits<float>::lowest();
   // The level at the last update and how fast it changes (m/s, waves)
   float last_water_level_ = std::numeric_limits<float>::lowest();

@@ -390,6 +390,20 @@ TEST_CASE("Jumping: the longer the button is held, the higher the bear jumps",
   CHECK(half < held);
 }
 
+TEST_CASE("The abilities make the bear jump higher and run faster",
+          "[assets][bear][jump]") {
+  BearOnGround plain, strong;
+  strong.bear->SetAbilities({.jumping = 1.25f, .running = 1.3f});
+  plain.Run(1.0f);
+  strong.Run(1.0f);
+  const float jump = JumpHeight(plain, 1.0f);
+  CHECK_THAT(JumpHeight(strong, 1.0f), WithinAbs(1.25f * jump, 0.3f));
+  plain.Run(2.0f, Forward());
+  strong.Run(2.0f, Forward());
+  CHECK_THAT(glm::length(strong.bear->GetVelocity()),
+             WithinAbs(1.3f * glm::length(plain.bear->GetVelocity()), 0.5f));
+}
+
 TEST_CASE("Jumping: holding the button does not jump again after landing",
           "[assets][bear][jump]") {
   BearOnGround scene;

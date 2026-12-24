@@ -254,6 +254,13 @@ void Menu::Impl::BindHudModel() {
   constructor.Bind("banner", &hud.banner);
   constructor.Bind("banner_detail", &hud.banner_detail);
   constructor.Bind("banner_success", &hud.banner_success);
+  constructor.Bind("honey", &hud.honey);
+  constructor.Bind("honey_next", &hud.honey_next);
+  constructor.Bind("letters", &hud.letters);
+  constructor.Bind("notice_kind", &hud.notice_kind);
+  constructor.Bind("notice_title", &hud.notice_title);
+  constructor.Bind("notice_text", &hud.notice_text);
+  constructor.Bind("pop", &hud.pop);
   hud_model = constructor.GetModelHandle();
 }
 

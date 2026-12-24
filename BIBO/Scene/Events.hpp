@@ -3,6 +3,7 @@
 #include <variant>
 #include <vector>
 
+#include "Happening.hpp"
 #include "RaceQuest.hpp"
 #include "SalmonQuest.hpp"
 #include "StonesQuest.hpp"
@@ -18,10 +19,11 @@ enum class AnimalEvent {
 };
 
 /**
- * Something that happened in the scene: on a quest or by an animal
+ * Something that happened in the scene: on a quest, by an animal or on the
+ * adventures of the bear outside of the quests
  */
 using SceneEvent = std::variant<RaceQuest::Event, SalmonQuest::Event,
-                                StonesQuest::Event, AnimalEvent>;
+                                StonesQuest::Event, AnimalEvent, Happening>;
 
 /**
  * What happened in the scene since it was taken last (e.g. for the sounds and
@@ -39,6 +41,10 @@ class EventQueue {
     return result;
   }
   void Clear() { events_.clear(); }
+  /**
+   * @return The events that were not taken yet
+   */
+  const std::vector<SceneEvent>& GetAll() const { return events_; }
 
  private:
   std::vector<SceneEvent> events_;

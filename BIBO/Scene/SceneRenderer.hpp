@@ -8,9 +8,11 @@
 #include "../Render/Renderer.hpp"
 #include "../Resources/Shader.hpp"
 #include "Actors.hpp"
+#include "Adventure.hpp"
 #include "BearRenderer.hpp"
 #include "Camera.hpp"
 #include "CreatureRenderer.hpp"
+#include "EffectsRenderer.hpp"
 #include "FurryRenderer.hpp"
 #include "Geometry.hpp"
 #include "HedgehogRenderer.hpp"
@@ -24,9 +26,10 @@ class World;
 namespace scene {
 /**
  * Draws the island for render::Renderer: the world, the objects of the track,
- * the bear and the animals (their renderers belong to it) and the exclamation
- * marks above the partners of the quests. The animals are only moved, uploaded
- * and drawn where they are seen (FurryRenderer).
+ * the bear and the animals (their renderers belong to it), the exclamation
+ * marks above the partners of the quests, what the bear can find and the
+ * effects (Adventure). The animals are only moved, uploaded and drawn where
+ * they are seen (FurryRenderer).
  */
 class SceneRenderer : public render::RenderableScene {
  public:
@@ -48,7 +51,7 @@ class SceneRenderer : public render::RenderableScene {
    * All must stay alive as long as the renderer.
    */
   SceneRenderer(Shader* main_shader, Camera& camera, world::World& world,
-                const Actors& actors,
+                const Actors& actors, const Adventure& adventure,
                 const std::vector<std::unique_ptr<Geometry>>& geometries,
                 const std::vector<std::unique_ptr<Geometry>>& arrows);
   ~SceneRenderer() override;
@@ -120,6 +123,7 @@ class SceneRenderer : public render::RenderableScene {
   Camera& camera_;
   world::World& world_;
   const Actors& actors_;
+  const Adventure& adventure_;
   const std::vector<std::unique_ptr<Geometry>>& geometries_;
   const std::vector<std::unique_ptr<Geometry>>& arrows_;
 
@@ -130,6 +134,7 @@ class SceneRenderer : public render::RenderableScene {
   unsigned int bear_uploaded_ = 0;
   // The salmon, the droplets, the seagulls and the exclamation marks
   std::unique_ptr<CreatureRenderer> creatures_;
+  std::unique_ptr<EffectsRenderer> effects_renderer_;
   std::unique_ptr<HedgehogRenderer> hedgehog_renderer_;
   std::unique_ptr<FurryRenderer> beaver_renderer_;
   std::unique_ptr<BearRenderer> mishka_renderer_;

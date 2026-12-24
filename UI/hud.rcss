@@ -1,5 +1,6 @@
 /*
- * Style of the HUD of the quests (conversations, countdown, race time), in the colors of the menus (menu.rcss).
+ * Style of the HUD: the quests (conversations, countdown, race time) and what the bear finds (honeycombs, letters,
+ * cards), like a storybook: wood and parchment, honey gold, plum colored outlines.
  * Sizes are given in dp: the window is always 720dp high, whatever its resolution.
  */
 
@@ -11,7 +12,7 @@ body
 	font-weight: normal;
 	font-style: normal;
 	font-size: 18dp;
-	color: #e4edf6;
+	color: #fff6df;
 	pointer-events: none;
 }
 
@@ -26,12 +27,14 @@ div, p
 	min-width: 14dp;
 	margin-right: 10dp;
 	padding: 2dp 7dp;
-	border: 1dp #e4edf6a0;
-	border-radius: 4dp;
-	background-color: #ffffff1a;
+	border: 2dp #2a1236;
+	border-radius: 7dp;
+	background-color: #ffc63d;
 	font-size: 15dp;
+	font-weight: bold;
 	text-align: center;
-	color: #ffffff;
+	color: #4a2a14;
+	font-effect: none;
 }
 
 /* ---------- The race: at the top in the middle ---------- */
@@ -49,19 +52,19 @@ div, p
 	font-size: 40dp;
 	letter-spacing: 2dp;
 	color: #ffffff;
-	font-effect: shadow(0dp 2dp #000000b0);
+	font-effect: outline(2dp #2a1236);
 }
 .race .details
 {
 	margin-top: 2dp;
 	font-size: 16dp;
-	color: #ffd27a;
-	font-effect: shadow(0dp 1dp #000000c0);
+	color: #ffe9a8;
+	font-effect: outline(1dp #2a1236);
 }
 .race .separator
 {
 	margin: 0 12dp;
-	color: #93a7bb;
+	color: #e8801e;
 }
 
 /* ---------- The goal of a quest: at the top in the middle ---------- */
@@ -78,14 +81,14 @@ div, p
 {
 	font-size: 22dp;
 	color: #ffffff;
-	font-effect: shadow(0dp 2dp #000000b0);
+	font-effect: outline(1dp #2a1236);
 }
 .objective .details
 {
 	margin-top: 4dp;
-	font-size: 17dp;
-	color: #ffd27a;
-	font-effect: shadow(0dp 1dp #000000c0);
+	font-size: 18dp;
+	color: #ffc63d;
+	font-effect: outline(1dp #2a1236);
 }
 
 /* ---------- 3, 2, 1, GO! in the middle ---------- */
@@ -98,12 +101,13 @@ div, p
 	right: 0;
 	text-align: center;
 	font-size: 150dp;
-	color: #ffffff;
-	font-effect: shadow(0dp 5dp #000000a0);
+	color: #ffc63d;
+	font-effect: outline(5dp #2a1236);
+	animation: 0.35s back-out pop-in;
 }
 .countdown.go
 {
-	color: #8be36f;
+	color: #9ade5c;
 }
 
 /* ---------- The result of the race ---------- */
@@ -117,32 +121,28 @@ div, p
 	margin-left: -280dp;
 	box-sizing: border-box;
 	padding: 20dp 30dp 22dp;
-	border: 1dp #ffffff1a;
-	border-left: 4dp #ff8a6a;
-	border-radius: 8dp;
-	background-color: #0a121ed9;
+	border: 4dp #8a5428;
+	border-radius: 16dp;
+	background-color: #f7e7c1;
+	box-shadow: 0dp 0dp 0dp 2dp #2a1236, 0dp 8dp 18dp #2a123690;
 	text-align: center;
-}
-.banner.success
-{
-	border-left-color: #8be36f;
+	animation: 0.45s back-out drop-in;
 }
 .banner .title
 {
 	font-size: 30dp;
-	letter-spacing: 4dp;
-	text-transform: uppercase;
-	color: #ff8a6a;
+	letter-spacing: 2dp;
+	color: #c04a2a;
 }
 .banner.success .title
 {
-	color: #8be36f;
+	color: #4f8a24;
 }
 .banner .detail
 {
 	margin-top: 8dp;
 	font-size: 17dp;
-	color: #e4edf6;
+	color: #4a2a14;
 }
 
 /* ---------- What the player can do: above the conversation box ---------- */
@@ -155,7 +155,7 @@ div, p
 	right: 0;
 	text-align: center;
 	font-size: 19dp;
-	font-effect: shadow(0dp 2dp #000000c0);
+	font-effect: outline(1dp #2a1236);
 }
 
 /* ---------- Conversation: a box at the bottom ---------- */
@@ -170,18 +170,19 @@ div, p
 	min-height: 120dp;
 	box-sizing: border-box;
 	padding: 18dp 28dp 16dp;
-	border: 1dp #ffffff1a;
-	border-radius: 10dp;
-	background-color: #0a121ee6;
-	box-shadow: 0dp 10dp 30dp #00000090;
+	border: 4dp #8a5428;
+	border-radius: 18dp;
+	background-color: #f7e7c1;
+	box-shadow: 0dp 0dp 0dp 2dp #2a1236, 0dp 8dp 20dp #2a123690;
+	color: #4a2a14;
 }
 .conversation .speaker
 {
 	margin-bottom: 8dp;
-	font-size: 15dp;
-	letter-spacing: 3dp;
-	text-transform: uppercase;
-	color: #ffc424;
+	font-size: 18dp;
+	font-weight: bold;
+	letter-spacing: 1dp;
+	color: #b85a12;
 }
 .conversation .text
 {
@@ -199,24 +200,156 @@ div, p
 	width: 150dp;
 	margin: 0 10dp;
 	padding: 8dp 0;
-	border: 1dp #ffffff26;
-	border-radius: 6dp;
+	border: 3dp #b9783c;
+	border-radius: 12dp;
 	font-size: 19dp;
-	letter-spacing: 2dp;
-	text-transform: uppercase;
+	letter-spacing: 1dp;
 	text-align: center;
-	color: #b4c4d4;
+	color: #7d5a36;
 }
 .choice.selected
 {
-	border-color: #74c7ff;
-	background-color: #74c7ff30;
-	color: #ffffff;
+	border-color: #2a1236;
+	background-color: #ffc63d;
+	color: #4a2a14;
 }
 .conversation .continue
 {
 	margin-top: 8dp;
 	text-align: right;
 	font-size: 15dp;
-	color: #93a7bb;
+	color: #7d5a36;
+}
+
+/* ---------- What the bear collected: at the top right ---------- */
+
+.findings
+{
+	position: absolute;
+	top: 20dp;
+	right: 26dp;
+	text-align: right;
+	font-effect: outline(1dp #2a1236);
+}
+.finding
+{
+	font-size: 24dp;
+	line-height: 1.3;
+	color: #ffffff;
+}
+.findings .next
+{
+	margin-bottom: 6dp;
+	font-size: 14dp;
+	color: #ffe9a8;
+}
+.icon
+{
+	display: inline-block;
+	margin-right: 9dp;
+}
+.icon.honey
+{
+	color: #ffc63d;
+}
+.icon.letter
+{
+	color: #f7e7c1;
+}
+
+/* ---------- A card that slides in at the right, a letter is larger ---------- */
+
+.notice
+{
+	position: absolute;
+	top: 128dp;
+	right: 26dp;
+	width: 330dp;
+	box-sizing: border-box;
+	padding: 12dp 18dp 14dp;
+	border: 3dp #2a1236;
+	border-left: 12dp #6fae3a;
+	border-radius: 14dp;
+	background-color: #5a3219f0;
+	animation: 0.4s cubic-out slide-in;
+}
+.notice.honey
+{
+	border-left-color: #ffc63d;
+}
+.notice.achievement
+{
+	border-left-color: #e8801e;
+}
+.notice .kind
+{
+	margin-bottom: 3dp;
+	font-size: 13dp;
+	letter-spacing: 1dp;
+	color: #ffc63d;
+}
+.notice .title
+{
+	font-size: 20dp;
+	color: #ffffff;
+}
+.notice .text
+{
+	margin-top: 4dp;
+	font-size: 15dp;
+	line-height: 1.35;
+	color: #ffe9a8;
+}
+.notice.letter
+{
+	width: 400dp;
+	padding: 20dp 26dp 22dp;
+	border: 3dp #b9783c;
+	border-radius: 6dp;
+	background-color: #f7e7c1;
+	box-shadow: 0dp 8dp 20dp #2a123680;
+	transform: rotate(-1.5deg);
+}
+.notice.letter .title
+{
+	font-size: 16dp;
+	color: #b85a12;
+}
+.notice.letter .text
+{
+	margin-top: 8dp;
+	font-size: 18dp;
+	line-height: 1.5;
+	color: #4a2a14;
+}
+
+/* ---------- A short word above the bear ---------- */
+
+.pop
+{
+	position: absolute;
+	top: 205dp;
+	left: 0;
+	right: 0;
+	text-align: center;
+	font-size: 30dp;
+	color: #ffe9a8;
+	font-effect: outline(3dp #2a1236);
+	animation: 0.3s back-out pop-in;
+}
+
+@keyframes pop-in
+{
+	from { transform: scale(0.4); opacity: 0; }
+	to { transform: scale(1); opacity: 1; }
+}
+@keyframes drop-in
+{
+	from { transform: translateY(-60dp); opacity: 0; }
+	to { transform: translateY(0dp); opacity: 1; }
+}
+@keyframes slide-in
+{
+	from { margin-right: -380dp; }
+	to { margin-right: 0dp; }
 }

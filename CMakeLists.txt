@@ -256,6 +256,8 @@ add_library(bibo_core STATIC
 	BIBO/Scene/Dialog.cpp
 	BIBO/Scene/Dialog.hpp
 	BIBO/Scene/Events.hpp
+	BIBO/Scene/Footwork.cpp
+	BIBO/Scene/Footwork.hpp
 	BIBO/Scene/Fur.cpp
 	BIBO/Scene/Fur.hpp
 	BIBO/Scene/FurDrawing.cpp
@@ -273,6 +275,13 @@ add_library(bibo_core STATIC
 	BIBO/Scene/HedgehogModel.hpp
 	BIBO/Scene/HedgehogRenderer.cpp
 	BIBO/Scene/HedgehogRenderer.hpp
+	BIBO/Scene/IdleMotion.hpp
+	BIBO/Scene/Limb.cpp
+	BIBO/Scene/Limb.hpp
+	BIBO/Scene/Quadruped.cpp
+	BIBO/Scene/Quadruped.hpp
+	BIBO/Scene/QuadrupedModel.cpp
+	BIBO/Scene/QuadrupedModel.hpp
 	BIBO/Scene/Quest.hpp
 	BIBO/Scene/QuestDirector.cpp
 	BIBO/Scene/QuestDirector.hpp
@@ -304,6 +313,10 @@ add_library(bibo_core STATIC
 	BIBO/Scene/StonesQuest.cpp
 	BIBO/Scene/StonesQuest.hpp
 	BIBO/Scene/TalkPartner.hpp
+	BIBO/Scene/TrunkClimb.cpp
+	BIBO/Scene/TrunkClimb.hpp
+	BIBO/Scene/TrunkFinder.cpp
+	BIBO/Scene/TrunkFinder.hpp
 	BIBO/Scene/ViewFrustum.cpp
 	BIBO/Scene/ViewFrustum.hpp
 	BIBO/Scene/Wildlife.cpp

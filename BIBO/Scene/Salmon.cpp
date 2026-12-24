@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "../Util/Math.hpp"
+#include "../World/Noise.hpp"
 #include "../World/WorldGenerator.hpp"
 
 namespace bibo::scene {
@@ -271,6 +272,12 @@ glm::quat SalmonPools::Jump::Rotation() const {
          glm::angleAxis(spin * time, glm::vec3(0.0f, 0.0f, 1.0f));
 }
 
+float SalmonPools::Jump::Wiggle() const {
+  float t = std::clamp(time / std::max(duration, 1e-3f), 0.0f, 1.0f);
+  float strength = 0.32f + 0.38f * std::abs(2.0f * t - 1.0f);
+  return strength * std::sin(21.0f * time + wiggle);
+}
+
 SalmonPools::SalmonPools(std::vector<WaterPool> pools, std::uint32_t seed)
     : pools_(std::move(pools)), seed_(seed) {
   Reset();
@@ -334,7 +341,32 @@ void SalmonPools::StartJump(int pool, glm::vec3 bear_center) {
   jump.spin = Uniform(random_, -3.0f, 3.0f);
   jump.wiggle = Uniform(random_, 0.0f, 2.0f * kPi);
   jumps_.push_back(jump);
-  Splash(jump.start, water.center.y, 8);
+  Splash(jump.start, water.center.y, 12);
+}
+
+void SalmonPools::Drip(const Jump& jump, float time_delta) {
+  const float interval = 0.045f, until = 0.55f;
+  int drop = static_cast<int>(jump.time / interval);
+  if (jump.time > until ||
+      drop == static_cast<int>((jump.time - time_delta) / interval)) {
+    return;
+  }
+  // (its own random numbers: the jumps do not depend on the length of the
+  // updates)
+  world::noise::Random random(
+      world::noise::Hash(drop, static_cast<int>(jump.wiggle * 1000.0f), seed_));
+  Droplet droplet;
+  droplet.position =
+      jump.Position() + jump.Rotation() *
+                            glm::vec3(0.0f, -0.08f, random.Range(-0.5f, 0.1f)) *
+                            kScale;
+  droplet.velocity =
+      0.45f * (jump.velocity - kUp * (kGravity * jump.time)) +
+      glm::vec3(random.Range(-0.7f, 0.7f), random.Range(-0.4f, 0.4f),
+                random.Range(-0.7f, 0.7f));
+  droplet.size = random.Range(0.025f, 0.055f);
+  droplet.surface = pools_[jump.pool].center.y - 0.05f;
+  droplets_.push_back(droplet);
 }
 
 int SalmonPools::Update(float time_delta, glm::vec3 bear_center,
@@ -348,9 +380,10 @@ int SalmonPools::Update(float time_delta, glm::vec3 bear_center,
     Jump& jump = jumps_[i];
     jump.time += time_delta;
     if (jump.time >= jump.duration) {
-      Splash(jump.Position(), pools_[jump.pool].center.y, 10);
+      Splash(jump.Position(), pools_[jump.pool].center.y, 16);
       jumps_.erase(jumps_.begin() + static_cast<std::ptrdiff_t>(i));
     } else {
+      Drip(jump, time_delta);
       ++i;
     }
   }

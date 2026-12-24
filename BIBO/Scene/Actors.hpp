@@ -18,6 +18,7 @@
 #include "RestingBear.hpp"
 #include "Salmon.hpp"
 #include "StoneCircle.hpp"
+#include "TrunkFinder.hpp"
 #include "Wildlife.hpp"
 
 namespace bibo {

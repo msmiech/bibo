@@ -77,6 +77,11 @@ class SalmonPools {
      * Head forward (+z of the model) along the flight, back up
      */
     glm::quat Rotation() const;
+    /**
+     * How far the tail is bent to the side (radians): it beats hardest when it
+     * leaves the water and when it falls back
+     */
+    float Wiggle() const;
   };
   struct Droplet {
     glm::vec3 position;
@@ -131,6 +136,10 @@ class SalmonPools {
 
  private:
   void StartJump(int pool, glm::vec3 bear_center);
+  /**
+   * Water runs off a salmon that just left the pool
+   */
+  void Drip(const Jump& jump, float time_delta);
 
   std::vector<WaterPool> pools_;
   std::vector<float>

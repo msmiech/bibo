@@ -70,8 +70,8 @@ SceneRenderer::SceneRenderer(Shader* main_shader, Camera& camera,
       make_unique<HedgehogRenderer>(fur_shaders_, actors.GetHedgehogs().size());
 
   FurryRenderer::Strands strands{.fur_count = kBeaverFurCount, .fur_seed = 91};
-  FurryRenderer::Bounds bounds{.center = vec3(0.0f, 0.5f, 0.0f),
-                               .radius = 0.8f};
+  FurryRenderer::Bounds bounds{.center = BeaverModel::kBoundsCenter,
+                               .radius = BeaverModel::kBoundsRadius};
   beaver_renderer_ = make_unique<FurryRenderer>(
       fur_shaders_, BeaverModel::Build(), 1, strands, bounds);
 
@@ -80,7 +80,8 @@ SceneRenderer::SceneRenderer(Shader* main_shader, Camera& camera,
   mishka_renderer_->SetMaxFurLength(fur::kMaxLength * RestingBear::kFurLength);
 
   strands = {.fur_count = kChonkFurCount, .fur_seed = 133};
-  bounds = {.center = vec3(0.0f, 0.35f, 0.0f), .radius = 0.8f};
+  bounds = {.center = RaccoonModel::kBoundsCenter,
+            .radius = RaccoonModel::kBoundsRadius};
   chonk_renderer_ = make_unique<FurryRenderer>(
       fur_shaders_, RaccoonModel::Build(Actors::kChonkGirth), 1, strands,
       bounds);
@@ -92,12 +93,14 @@ SceneRenderer::SceneRenderer(Shader* main_shader, Camera& camera,
 
   // The wild animals: a few of every kind, drawn where the bear is
   strands = {.fur_count = kSquirrelFurCount, .fur_seed = 211};
-  bounds = {.center = vec3(0.0f, 0.25f, -0.05f), .radius = 0.5f};
+  bounds = {.center = SquirrelModel::kBoundsCenter,
+            .radius = SquirrelModel::kBoundsRadius};
   squirrel_renderer_ =
       make_unique<FurryRenderer>(fur_shaders_, SquirrelModel::Build(),
                                  Wildlife::kSquirrelCount, strands, bounds);
   strands = {.fur_count = kBadgerFurCount, .fur_seed = 223};
-  bounds = {.center = vec3(0.0f, 0.2f, 0.0f), .radius = 0.55f};
+  bounds = {.center = BadgerModel::kBoundsCenter,
+            .radius = BadgerModel::kBoundsRadius};
   badger_renderer_ =
       make_unique<FurryRenderer>(fur_shaders_, BadgerModel::Build(),
                                  Wildlife::kBadgerCount, strands, bounds);
@@ -115,17 +118,28 @@ SceneRenderer::~SceneRenderer() = default;
 void SceneRenderer::PlaceSalmon(vec3 center, const quat& rotation, int bites,
                                 float wiggle) {
   const float scale = SalmonPools::kScale;
+  const vec3 up(0.0f, 1.0f, 0.0f);
   if (bites < 1) {
-    creatures_->Add(CreatureModel::kSalmonHead, center, rotation, scale);
+    // The head swings against the tail, around where it joins the body
+    const float swing = -0.35f * wiggle;
+    const vec3 offset(0.0f, 0.0f, kSalmonHeadJoint * scale);
+    const vec3 joint = center + rotation * offset;
+    const quat turn = rotation * angleAxis(swing, up);
+    creatures_->Add(CreatureModel::kSalmonHead, joint - turn * offset, turn,
+                    scale);
+    creatures_->Add(CreatureModel::kSalmonNeck, joint,
+                    rotation * angleAxis(0.5f * swing, up), scale);
   }
+  const vec3 joint =
+      center + rotation * vec3(0.0f, 0.0f, kSalmonTailJoint * scale);
   if (bites < 2) {
     creatures_->Add(CreatureModel::kSalmonBody, center, rotation, scale);
+    creatures_->Add(CreatureModel::kSalmonWaist, joint,
+                    rotation * angleAxis(0.5f * wiggle, up), scale);
   }
   if (bites < 3) {
-    vec3 joint = center + rotation * vec3(0.0f, 0.0f, kSalmonTailJoint * scale);
     creatures_->Add(CreatureModel::kSalmonTail, joint,
-                    rotation * angleAxis(wiggle, vec3(0.0f, 1.0f, 0.0f)),
-                    scale);
+                    rotation * angleAxis(wiggle, up), scale);
   }
 }
 
@@ -134,20 +148,11 @@ void SceneRenderer::Place(const QuestDirector& quests) {
   const vector<Hedgehog>& hedgehogs = actors_.GetHedgehogs();
   for (std::size_t i = 0; i < hedgehogs.size(); ++i) {
     Hedgehog::Pose pose = hedgehogs[i].GetPose();
-    mat4 scale = glm::scale(mat4(1.0f), vec3(Hedgehog::kScale));
-    mat4 body = glm::translate(mat4(1.0f), pose.body_position) *
-                glm::mat4_cast(pose.body_rotation) * scale;
-    std::array<mat4, 4> feet;
-    for (std::size_t foot = 0; foot < feet.size(); ++foot) {
-      feet[foot] = glm::translate(mat4(1.0f), pose.feet[foot]) *
-                   glm::mat4_cast(pose.foot_rotation) * scale;
-    }
-    hedgehog_renderer_->SetPose(i, body, feet, pose.bristle);
+    hedgehog_renderer_->SetPose(i, pose.parts, pose.bristle);
   }
   const SalmonPools& salmon = actors_.GetSalmon();
   for (const SalmonPools::Jump& jump : salmon.GetJumps()) {
-    PlaceSalmon(jump.Position(), jump.Rotation(), 0,
-                0.5f * std::sin(18.0f * jump.time + jump.wiggle));
+    PlaceSalmon(jump.Position(), jump.Rotation(), 0, jump.Wiggle());
   }
   BearCharacter::HeldFish held;
   if (actors_.GetBear().GetCharacter().GetHeldFish(held)) {
@@ -186,6 +191,12 @@ void SceneRenderer::Place(const QuestDirector& quests) {
   const Wildlife& wildlife = actors_.GetWildlife();
   PlaceAnimals(wildlife.GetSquirrels(), *squirrel_renderer_);
   PlaceAnimals(wildlife.GetBadgers(), *badger_renderer_);
+  for (const Badger& badger : wildlife.GetBadgers()) {
+    for (const Badger::Clod& clod : badger.GetClods()) {
+      creatures_->Add(CreatureModel::kClod, clod.position,
+                      quat(1.0f, 0.0f, 0.0f, 0.0f), clod.size);
+    }
+  }
   for (const Seagull& seagull : wildlife.GetSeagulls()) {
     for (const Seagull::Part& part : seagull.GetParts()) {
       creatures_->Add(part.model, part.position, part.rotation, part.scale);

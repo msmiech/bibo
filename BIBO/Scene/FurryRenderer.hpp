@@ -16,7 +16,7 @@
 namespace bibo {
 namespace scene {
 /**
- * Draws animals made of rigid parts (FurryModel) like the bear (the shaders of
+ * Draws animals made of moving parts (FurryModel) like the bear (the shaders of
  * the BearRenderer): the skin with the eyes and the nose, the fur and the
  * spines (stiff, banded strands). The vertices of an animal are moved on the
  * CPU (as SetPose placed it last) and uploaded, the strands are generated on

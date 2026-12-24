@@ -11,6 +11,7 @@ add_executable(bibo_tests
 	TestSupport.cpp
 	TestSupport.hpp
 	# Game logic, no assets or graphics card needed
+	unit/AnimalMotionTest.cpp
 	unit/AnimalsTest.cpp
 	unit/AnimationTest.cpp
 	unit/CharacterControllerTest.cpp

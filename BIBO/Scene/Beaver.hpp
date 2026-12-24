@@ -15,9 +15,10 @@ namespace scene {
  * Bober, the beaver at the start of the race track, who offers the race to the
  * bear (RaceQuest). It sits upright at the side of the track, turns to the bear
  * when it comes close, waves at it and looks at it. While it talks its mouth
- * moves with every sound it makes, it nods and gestures with its arms; between
- * the conversations it nibbles at something and slaps its tail on the ground
- * every now and then. Only the behavior, the scene draws it (FurryRenderer with
+ * moves with every sound it makes, it nods and gestures with its arms (they are
+ * spread, point somewhere or lie on its heart); between the conversations it
+ * gnaws at a stick, scratches its ear and slaps its tail on the ground every
+ * now and then. Only the behavior, the scene draws it (FurryRenderer with
  * the BeaverModel).
  */
 class Beaver : public Animal, public TalkPartner {
@@ -86,6 +87,10 @@ class Beaver : public Animal, public TalkPartner {
    * @return true while it waves at the bear (when the bear comes close)
    */
   bool IsWaving() const { return wave_time_ >= 0.0f; }
+  /**
+   * @return true while it gnaws at its stick
+   */
+  bool IsNibbling() const { return nibble_time_ >= 0.0f; }
 
   /**
    * Model matrices of the parts of the BeaverModel (with the scale), indexed by
@@ -94,6 +99,18 @@ class Beaver : public Animal, public TalkPartner {
   std::vector<glm::mat4> GetPose() const;
 
  private:
+  struct Hand {
+    glm::vec3 position;  // of the wrist, in the space of the chest at rest
+    float pitch = 0.0f;  // the fingers up (radians)
+    float turn = 0.0f;   // ... and to the middle
+  };
+  /**
+   * What it does with a hand: its gestures while it talks, and everything else
+   * @param side 0: the left one, 1: the right one (mirrored)
+   */
+  Hand Gesture(int side) const;
+  Hand GetHand(int side) const;
+
   glm::vec3 home_;
   glm::vec3 home_direction_;
   std::uint32_t seed_;
@@ -111,6 +128,8 @@ class Beaver : public Animal, public TalkPartner {
   float mouth_time_ = -1.0f;
   float nod_ = 0.0f;
   float nibble_time_ = -1.0f, next_nibble_ = 3.0f;
+  float scratch_time_ = -1.0f;
+  int nibbles_ = 0;
   float cheer_time_ = -1.0f;
   float slap_time_ = -1.0f, next_slap_ = 8.0f;
   float wave_time_ = -1.0f;  // waves at the bear when it comes close

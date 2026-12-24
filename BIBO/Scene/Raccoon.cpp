@@ -13,26 +13,24 @@ using math::Approach;
 using math::Envelope;
 using math::kForward;
 using math::kPi;
+using math::kTau;
 using math::kUp;
-using math::RotationX;
-using math::RotationY;
 using math::Smooth;
-using math::Translation;
 using math::Uniform;
 using math::WrapAngle;
 
 namespace {
 const float kTurnRate = 4.0f;  // radians per second
 // Upright it leans back this far (radians), sitting a bit less; its hips are
-// this much lower then (model units)
-const float kRearAngle = 1.15f, kSitUpright = 0.85f, kHipDrop = 0.085f;
-// The hind legs are folded forward under it when it is upright
-const float kLegFold = 0.8f;
-const float kStrideLength = 0.32f * Raccoon::kScale;  // distance per step cycle
+// this much lower then (model units), sitting even lower
+const float kRearAngle = 1.15f, kSitUpright = 0.85f, kHipDrop = 0.085f,
+            kSitDrop = 0.03f;
+// The hind feet stand this far in front of the hips when it is upright
+const float kFeetForward = 0.1f;
 const float kSoundDuration = 0.15f;
 const float kHopDuration = 0.35f, kHopHeight = 0.18f;
 const float kJumpDuration = 0.6f, kJumpHeight = 0.55f;
-const float kWashDuration = 2.6f;
+const float kSpinDuration = 0.62f, kSpinHeight = 0.4f;
 // Height of the marker above the face (world units)
 const float kMarkerHeight = 1.0f;
 
@@ -46,6 +44,44 @@ void Advance(float& timer, float duration, float time_delta) {
   }
 }
 
+float DurationOf(Raccoon::Act act) {
+  switch (act) {
+    case Raccoon::Act::kWave:
+      return 1.7f;
+    case Raccoon::Act::kClap:
+      return 1.8f;
+    case Raccoon::Act::kPunch:
+      return 1.4f;
+    case Raccoon::Act::kSpin:
+      return kSpinDuration;
+    case Raccoon::Act::kWash:
+      return 2.6f;
+    case Raccoon::Act::kRubBelly:
+      return 2.8f;
+    case Raccoon::Act::kYawn:
+      return 2.0f;
+    case Raccoon::Act::kGreet:
+      return 1.6f;
+    case Raccoon::Act::kNone:
+      break;
+  }
+  return 0.0f;
+}
+
+std::array<glm::vec3, 4> Feet() {
+  std::array<glm::vec3, 4> feet = RaccoonModel::Skeleton().Feet();
+  for (glm::vec3& foot : feet) {
+    foot *= Raccoon::kScale;
+  }
+  return feet;
+}
+
+// It trots: diagonal pairs of legs step together
+const Footwork::Gait kTrot = {.offsets = {0.0f, 0.5f, 0.52f, 0.02f},
+                              .duty = 0.46f,
+                              .stride = 0.44f * Raccoon::kScale,
+                              .lift = 0.06f * Raccoon::kScale};
+
 float Arc(float timer, float duration, float height) {
   if (timer < 0.0f) {
     return 0.0f;
@@ -56,7 +92,7 @@ float Arc(float timer, float duration, float height) {
 }  // namespace
 
 Raccoon::Raccoon(Ground ground, std::uint32_t seed, float girth)
-    : ground_(std::move(ground)), seed_(seed), girth_(girth) {
+    : ground_(std::move(ground)), seed_(seed), girth_(girth), feet_(Feet()) {
   Reset();
 }
 
@@ -64,17 +100,23 @@ void Raccoon::Reset() {
   random_.seed(seed_);
   time_ = activity_time_ = 0.0f;
   talking_ = false;
-  talk_blend_ = mouth_ = nod_ = stride_ = gait_phase_ = head_yaw_ =
+  talk_blend_ = mouth_ = nod_ = stride_ = speed_ = turn_ = head_yaw_ =
       head_pitch_ = 0.0f;
-  mouth_time_ = hop_time_ = jump_time_ = wash_time_ = -1.0f;
+  mouth_time_ = hop_time_ = jump_time_ = -1.0f;
   next_hop_ = Uniform(random_, 0.3f, 1.0f);
-  next_wash_ = Uniform(random_, 3.0f, 6.0f);
+  next_act_ = Uniform(random_, 3.0f, 6.0f);
+  act_ = Act::kNone;
+  act_time_ = 0.0f;
+  attentive_ = false;
+  tail_side_.Reset();
   chatters_ = 0;
   if (sits_) {
     position_ = home_;
     yaw_ = std::atan2(home_direction_.x, home_direction_.z);
     rear_ = kSitUpright;
     activity_ = Activity::kSitting;
+    feet_.Place({position_, glm::angleAxis(yaw_, kUp)},
+                [](glm::vec3 foot) { return foot; });
   } else {
     rear_ = 0.0f;
     activity_ = Activity::kHidden;
@@ -86,6 +128,45 @@ void Raccoon::SetActivity(Activity next) {
   activity_time_ = 0.0f;
 }
 
+void Raccoon::StartAct(Act act) {
+  act_ = act;
+  act_time_ = 0.0f;
+  if (act == Act::kSpin) {
+    mouth_time_ = 0.0f;
+    ++chatters_;
+  }
+}
+
+void Raccoon::ChooseAct() {
+  act_ = Act::kNone;
+  float choice = Uniform(random_, 0.0f, 1.0f);
+  if (activity_ == Activity::kCheering) {
+    StartAct(choice < 0.4f    ? Act::kWave
+             : choice < 0.68f ? Act::kClap
+             : choice < 0.88f ? Act::kPunch
+                              : Act::kSpin);
+  } else if (activity_ == Activity::kSitting && !talking_) {
+    StartAct(choice < 0.5f    ? Act::kWash
+             : choice < 0.78f ? Act::kRubBelly
+                              : Act::kYawn);
+  }
+}
+
+float Raccoon::Doing(Act act) const {
+  return act_ == act ? Envelope(act_time_, DurationOf(act), 0.28f) : 0.0f;
+}
+
+float Raccoon::GetLift() const {
+  return Arc(hop_time_, kHopDuration, kHopHeight) +
+         Arc(jump_time_, kJumpDuration, kJumpHeight) +
+         Arc(act_ == Act::kSpin ? act_time_ : -1.0f, kSpinDuration,
+             kSpinHeight);
+}
+
+float Raccoon::GetSpin() const {
+  return act_ == Act::kSpin ? kTau * Smooth(act_time_ / kSpinDuration) : 0.0f;
+}
+
 void Raccoon::ComeAndCheer(glm::vec2 from, glm::vec2 spot) {
   float height = 0.0f;
   ground_(from, height);
@@ -94,13 +175,19 @@ void Raccoon::ComeAndCheer(glm::vec2 from, glm::vec2 spot) {
   position_ = glm::vec3(from.x, height, from.y);
   yaw_ = std::atan2(spot.x - from.x, spot.y - from.y);
   rear_ = 0.0f;
-  hop_time_ = jump_time_ = wash_time_ = -1.0f;
+  hop_time_ = jump_time_ = -1.0f;
+  act_ = Act::kNone;
+  next_act_ = 0.0f;  // it starts to cheer as soon as it is there
+  speed_ = turn_ = 0.0f;
+  feet_.Place({position_, glm::angleAxis(yaw_, kUp)},
+              [](glm::vec3 foot) { return foot; });
   SetActivity(Activity::kComing);
 }
 
 void Raccoon::Leave() {
   if (activity_ == Activity::kComing || activity_ == Activity::kCheering) {
     target_ = origin_;
+    act_ = Act::kNone;
     SetActivity(Activity::kLeaving);
   }
 }
@@ -116,7 +203,7 @@ void Raccoon::SitAt(glm::vec3 position, glm::vec3 direction) {
 void Raccoon::Cheer() {
   if (IsVisible() && jump_time_ < 0.0f) {
     jump_time_ = 0.0f;
-    wash_time_ = -1.0f;
+    act_ = Act::kNone;
     mouth_time_ = 0.0f;
     ++chatters_;
   }
@@ -125,7 +212,7 @@ void Raccoon::Cheer() {
 void Raccoon::SetTalking(bool talking) {
   this->talking_ = talking;
   if (talking) {
-    wash_time_ = -1.0f;
+    act_ = Act::kNone;
   }
 }
 
@@ -157,7 +244,8 @@ bool Raccoon::Walk(float time_delta, float speed) {
   // down before it gets there
   float difference = WrapAngle(std::atan2(to_target.x, to_target.y) - yaw_);
   TurnTo(yaw_ + difference, kTurnRate, time_delta);
-  float pace = speed * std::clamp(std::cos(difference), 0.0f, 1.0f) *
+  speed_ = Approach(speed_, speed, 0.1f, time_delta);
+  float pace = speed_ * std::clamp(std::cos(difference), 0.0f, 1.0f) *
                std::clamp(0.4f + distance / 2.0f, 0.0f, 1.0f);
   glm::vec2 next = here + glm::vec2(std::sin(yaw_), std::cos(yaw_)) *
                               std::min(pace * time_delta, distance);
@@ -169,7 +257,6 @@ bool Raccoon::Walk(float time_delta, float speed) {
       next.x,
       position_.y + (height - position_.y) * std::min(1.0f, time_delta * 12.0f),
       next.y);
-  gait_phase_ += pace * time_delta / kStrideLength;
   return false;
 }
 
@@ -179,6 +266,8 @@ void Raccoon::Update(float time_delta, glm::vec3 bear) {
   }
   time_ += time_delta;
   activity_time_ += time_delta;
+  const glm::vec3 last_position = position_;
+  const float last_yaw = yaw_;
   glm::vec3 to_bear = bear - position_;
   float bear_distance = glm::length(glm::vec2(to_bear.x, to_bear.z));
   float bear_yaw = std::atan2(to_bear.x, to_bear.z);
@@ -186,6 +275,12 @@ void Raccoon::Update(float time_delta, glm::vec3 bear) {
   bool walking = false;
   float upright = 0.0f;
   bool attentive = false;
+  if (act_ != Act::kNone) {
+    act_time_ += time_delta;
+    if (act_time_ > DurationOf(act_)) {
+      act_ = Act::kNone;
+    }
+  }
   switch (activity_) {
     case Activity::kComing:
       walking = !Walk(time_delta, kTrotSpeed);
@@ -206,11 +301,21 @@ void Raccoon::Update(float time_delta, glm::vec3 bear) {
       attentive = true;
       TurnTo(bear_yaw, 0.6f * kTurnRate, time_delta);
       next_hop_ -= time_delta;
-      if (next_hop_ <= 0.0f && hop_time_ < 0.0f && jump_time_ < 0.0f) {
+      if (next_hop_ <= 0.0f && hop_time_ < 0.0f && jump_time_ < 0.0f &&
+          act_ != Act::kSpin) {
         hop_time_ = 0.0f;
         mouth_time_ = 0.0f;
         ++chatters_;
         next_hop_ = Uniform(random_, 0.6f, 1.6f);
+      }
+      // One way to cheer after the other
+      if (act_ == Act::kNone && rear_ > 0.9f && jump_time_ < 0.0f &&
+          hop_time_ < 0.0f) {
+        next_act_ -= time_delta;
+        if (next_act_ <= 0.0f) {
+          ChooseAct();
+          next_act_ = Uniform(random_, 0.0f, 0.3f);
+        }
       }
       break;
     case Activity::kSitting:
@@ -220,24 +325,46 @@ void Raccoon::Update(float time_delta, glm::vec3 bear) {
                  ? bear_yaw
                  : std::atan2(home_direction_.x, home_direction_.z),
              0.5f * kTurnRate, time_delta);
-      // Washes its paws between the conversations
-      if (wash_time_ < 0.0f && !talking_) {
-        next_wash_ -= time_delta;
-        if (next_wash_ <= 0.0f) {
-          wash_time_ = 0.0f;
-          next_wash_ = Uniform(random_, 5.0f, 10.0f);
+      // It waves when the bear comes; between the conversations it washes its
+      // paws, rubs its belly or yawns
+      if (attentive && !attentive_ && !talking_ && jump_time_ < 0.0f) {
+        StartAct(Act::kGreet);
+      } else if (act_ == Act::kNone && !talking_) {
+        next_act_ -= time_delta;
+        if (next_act_ <= 0.0f) {
+          ChooseAct();
+          next_act_ = Uniform(random_, 3.0f, 7.0f);
         }
       }
       break;
     case Activity::kHidden:
       break;
   }
-  Advance(wash_time_, kWashDuration, time_delta);
+  attentive_ = attentive;
   Advance(hop_time_, kHopDuration, time_delta);
   Advance(jump_time_, kJumpDuration, time_delta);
   rear_ = Approach(rear_, upright, 0.12f, time_delta);
   stride_ = Approach(stride_, walking ? 1.0f : 0.0f, 0.08f, time_delta);
-  gait_phase_ -= std::floor(gait_phase_);
+  if (!walking) {
+    speed_ = 0.0f;
+  }
+  turn_ = Approach(turn_, WrapAngle(yaw_ - last_yaw) / time_delta, 0.08f,
+                   time_delta);
+  tail_side_.Update(-0.12f * turn_, time_delta);
+  // The feet: they step when it walks or turns, and are under it in the air
+  auto onto_ground = [this](glm::vec3 foot) {
+    float height = position_.y;
+    ground_(glm::vec2(foot.x, foot.z), height);
+    foot.y = std::clamp(height, position_.y - 0.4f, position_.y + 0.4f);
+    return foot;
+  };
+  Footwork::Body body{position_, glm::angleAxis(yaw_, kUp)};
+  if (GetLift() > 0.0f) {
+    feet_.Place(body, onto_ground);
+  } else {
+    feet_.Update(time_delta, body, (position_ - last_position) / time_delta,
+                 kTrot, onto_ground);
+  }
   talk_blend_ = Approach(talk_blend_, talking_ ? 1.0f : 0.0f, 0.2f, time_delta);
 
   // The head looks at the bear, otherwise ahead and around a bit
@@ -260,8 +387,13 @@ void Raccoon::Update(float time_delta, glm::vec3 bear) {
   float sound =
       mouth_time_ >= 0.0f ? std::sin(kPi * mouth_time_ / kSoundDuration) : 0.0f;
   nod_ = 0.08f * sound;
-  float washing = Envelope(wash_time_, kWashDuration, 0.3f);
-  mouth_ = std::max(sound, 0.15f * washing * std::abs(std::sin(time_ * 9.0f)));
+  float busy = 0.15f * Doing(Act::kWash) * std::abs(std::sin(time_ * 9.0f));
+  // (a big yawn: slowly open, quickly closed)
+  float yawn =
+      act_ == Act::kYawn
+          ? Envelope(act_time_ - 0.25f, DurationOf(Act::kYawn) - 0.4f, 0.55f)
+          : 0.0f;
+  mouth_ = std::max({sound, busy, yawn});
 }
 
 glm::vec3 Raccoon::GetFacePosition() const {
@@ -288,84 +420,154 @@ float Raccoon::GetColliderRadius() const {
 }
 
 std::vector<glm::mat4> Raccoon::GetPose() const {
-  std::vector<glm::mat4> parts(RaccoonModel::kPartCount);
-  const glm::mat4 scale = glm::scale(glm::mat4(1.0f), glm::vec3(kScale));
+  const QuadrupedSkeleton& skeleton = RaccoonModel::Skeleton();
   const float upright = Smooth(rear_);
-  const float cycle = 2.0f * kPi * gait_phase_;
+  const float sitting =
+      activity_ == Activity::kSitting ? Smooth(rear_ / kSitUpright) : 0.0f;
+  const float cycle = kTau * feet_.GetPhase();
   const float jump = Envelope(jump_time_, kJumpDuration, 0.12f);
-  const float washing = Envelope(wash_time_, kWashDuration, 0.3f);
+  const float washing = Doing(Act::kWash), yawn = Doing(Act::kYawn),
+              rubbing = Doing(Act::kRubBelly), clapping = Doing(Act::kClap),
+              punching = Doing(Act::kPunch), greeting = Doing(Act::kGreet);
+  const float waving = std::max(Doing(Act::kWave), Doing(Act::kSpin));
+  const float lift = GetLift();
 
-  // Hops while cheering, the big jump; bobs with every step
-  float lift = Arc(hop_time_, kHopDuration, kHopHeight) +
-               Arc(jump_time_, kJumpDuration, kJumpHeight) +
-               stride_ * 0.025f * kScale * std::abs(std::sin(cycle));
-  float breathing = 0.012f * std::sin(time_ * 2.3f);
-  float lean = kRearAngle * upright + 0.12f * jump + breathing -
+  QuadrupedPose pose;
+  pose.position = position_ + kUp * lift;
+  pose.rotation = glm::angleAxis(yaw_ + GetSpin(), kUp);
+  pose.scale = kScale;
+  PlaceFeet(pose, feet_);
+
+  // Trotting it bobs with every step, the hips swing and the back bends. The
+  // body turns up around the hips when it rears up, they come down when it sits
+  // on its haunches; it dances from one foot to the other while it cheers.
+  const float dance = activity_ == Activity::kCheering && lift <= 0.0f
+                          ? upright * std::sin(time_ * 5.2f)
+                          : 0.0f;
+  pose.breath = 0.014f * std::sin(time_ * 2.3f) + 0.05f * yawn;
+  pose.pitch = kRearAngle * upright + 0.12f * jump + 0.08f * yawn -
+               0.06f * washing + 0.03f * talk_blend_ * std::sin(time_ * 1.4f) -
                stride_ * 0.04f * std::sin(2.0f * cycle);
+  pose.arch = 0.1f * upright + 0.14f * washing - 0.12f * yawn - 0.12f * jump +
+              stride_ * 0.05f * std::cos(2.0f * cycle);
+  pose.sway = stride_ * 0.07f * std::sin(cycle) + 0.1f * dance;
+  pose.bend = -stride_ * 0.1f * std::sin(cycle) + 0.1f * turn_ * stride_ -
+              0.12f * dance;
+  pose.roll = stride_ * 0.04f * std::sin(cycle + 0.6f);
+  pose.shift = glm::vec3(0.018f * dance,
+                         -kHipDrop * upright - kSitDrop * sitting +
+                             stride_ * 0.016f * std::abs(std::sin(cycle)) -
+                             0.012f * std::abs(dance),
+                         0.0f);
 
-  glm::mat4 frame = Translation(position_ + kUp * lift) * RotationY(yaw_);
-  // The body turns up around the hips, which come down when it sits on its
-  // haunches
-  glm::mat4 body =
-      frame *
-      Translation((kRaccoonHips - kUp * (kHipDrop * upright)) * kScale) *
-      RotationX(-lean) * Translation(-kRaccoonHips * kScale);
-  parts[RaccoonModel::kBody] = body * scale;
-
-  // The head stays about level and looks around (nods with its sounds, down to
-  // its paws while it washes them)
-  glm::mat4 head = body * Translation(kRaccoonNeck * kScale) *
-                   RotationX(0.9f * lean) * RotationY(head_yaw_) *
-                   RotationX(-head_pitch_ + nod_ + 0.35f * washing +
-                             0.08f * talk_blend_ * std::sin(time_ * 1.9f));
-  parts[RaccoonModel::kHead] = head * scale;
-  parts[RaccoonModel::kJaw] = head * Translation(kRaccoonJaw * kScale) *
-                              RotationX(0.55f * mouth_) * scale;
+  // The head stays about level and looks around (it nods with its sounds, goes
+  // down to its paws while it washes them and back when it yawns)
+  pose.head_yaw = head_yaw_ + 0.05f * turn_ * stride_;
+  pose.head_pitch = head_pitch_ - nod_ - 0.32f * washing - 0.25f * rubbing +
+                    0.4f * yawn - 0.05f * stride_ -
+                    0.08f * talk_blend_ * std::sin(time_ * 1.9f);
+  pose.head_roll = 0.1f * dance +
+                   (0.14f * talk_blend_ + 0.07f * upright) *
+                       idle::Wander(1.3f * time_, seed_) +
+                   0.12f * greeting;
+  pose.mouth = mouth_;
+  pose.blink =
+      std::max({idle::Blink(time_, seed_), 0.95f * yawn, 0.6f * rubbing});
+  for (std::uint32_t side = 0; side < 2; ++side) {
+    float twitch = idle::Pulse(time_, 2.9f, 0.18f, seed_ + 23u + side);
+    pose.ears[side].back = 0.45f * twitch + 0.35f * yawn + 0.25f * stride_;
+    pose.ears[side].out = 0.35f * twitch + 0.15f * talk_blend_;
+  }
 
   // The tail hangs a bit when it trots, swings from side to side and lies on
   // the ground behind it when it is upright
-  float wag = std::sin(time_ * (2.0f + 4.0f * upright)) *
-              (0.15f + 0.25f * upright + 0.1f * stride_);
-  parts[RaccoonModel::kTail] =
-      body * Translation(kRaccoonTail * kScale) * RotationY(wag) *
-      RotationX(0.95f * lean - 0.25f + 0.1f * stride_) * scale;
+  for (int i = 0; i < 3; ++i) {
+    float lag = 0.8f * static_cast<float>(i);
+    pose.tail[i].yaw =
+        (0.07f + 0.1f * upright + 0.05f * stride_ + 0.1f * std::abs(dance)) *
+            std::sin(time_ * (2.0f + 3.0f * (upright - sitting)) - lag) +
+        0.5f * tail_side_.Get();
+    pose.tail[i].lift = stride_ * 0.07f * std::sin(2.0f * cycle - lag) +
+                        (i == 0 ? -0.2f : 0.1f) + 0.14f * upright * (1 - i);
+  }
 
   for (int side = 0; side < 2; ++side) {
-    float sign = side == 0 ? 1.0f : -1.0f;
-    // Trot: diagonal pairs of legs step together
-    float front_swing =
-        stride_ * 0.5f * std::sin(cycle + (side == 0 ? 0.0f : kPi));
-    float hind_swing =
-        stride_ * 0.5f * std::sin(cycle + (side == 0 ? kPi : 0.0f));
+    const float sign = side == 0 ? 1.0f : -1.0f;
+    const float phase = side == 0 ? 0.0f : kPi;
+    QuadrupedPose::Leg& arm = pose.legs[side];
+    // Upright the front paws are free: they hang in front of its chest (whose
+    // front points down when it stands on all fours: -y is ahead of it now, +z
+    // is up), where they go from there depends on what it does
+    const glm::vec3 shoulder = skeleton.shoulder;
+    glm::vec3 reach = shoulder + glm::vec3(-0.01f, -0.15f, -0.06f);
+    float pitch = -1.1f, turn = 0.15f;
+    auto blend = [&](float weight, glm::vec3 to, float to_pitch,
+                     float to_turn) {
+      reach = glm::mix(reach, to, weight);
+      pitch = glm::mix(pitch, to_pitch, weight);
+      turn = glm::mix(turn, to_turn, weight);
+    };
+    // It talks with its paws, one after the other
+    const float beat = time_ * 3.1f + phase * 0.7f;
+    blend(talk_blend_,
+          shoulder + glm::vec3(0.03f + 0.05f * std::sin(0.7f * beat), -0.2f,
+                               0.02f + 0.08f * std::sin(beat)),
+          -0.5f + 0.3f * std::sin(beat), -0.2f);
+    // It rubs them against each other in front of its nose
+    const float rub = time_ * 12.0f + phase;
+    blend(washing,
+          glm::vec3(0.022f + 0.012f * std::cos(rub), shoulder.y - 0.2f,
+                    shoulder.z + 0.045f + 0.022f * std::sin(rub)),
+          -0.3f, 0.5f);
+    const float round = time_ * 3.4f;
+    blend(
+        rubbing,
+        glm::vec3(0.075f + 0.035f * std::sin(round + phase),
+                  skeleton.chest.y - 0.175f * (1.0f + 0.75f * (girth_ - 1.0f)),
+                  0.0f + 0.04f * std::cos(round + phase)),
+        -0.2f, 0.9f);
+    // Both paws up in the air, from side to side
+    const float swing = time_ * 9.0f + phase;
+    const glm::vec3 high =
+        shoulder + glm::vec3(0.1f + 0.055f * std::sin(swing), -0.07f, 0.21f);
+    blend(waving, high, 0.1f, -0.25f * std::sin(swing));
+    if (side == 1) {
+      blend(greeting, high, 0.1f, -0.3f * std::sin(swing));
+    }
+    const float apart = std::abs(std::sin(time_ * 8.5f));
+    blend(
+        clapping,
+        glm::vec3(0.022f + 0.1f * apart, shoulder.y - 0.2f, shoulder.z + 0.1f),
+        0.1f, 0.25f - 0.3f * apart);
+    const float punch = 0.5f + 0.5f * std::sin(time_ * 8.0f + phase);
+    blend(punching,
+          shoulder +
+              glm::vec3(0.02f, -0.12f + 0.03f * punch, 0.02f + 0.24f * punch),
+          -0.1f, 0.0f);
+    blend(jump, shoulder + glm::vec3(0.07f, -0.05f, 0.25f), 0.25f, -0.2f);
+    // Stretched to the sides when it yawns
+    blend(0.8f * yawn, shoulder + glm::vec3(0.13f, -0.14f, 0.08f), -0.3f,
+          -0.5f);
+    arm.free = upright;
+    arm.reach = reach * glm::vec3(sign, 1.0f, 1.0f);
+    arm.reach_pitch = pitch;
+    arm.reach_turn = turn;
 
-    // Front paws: hanging in front of the chest when it is upright, waving when
-    // it cheers, rubbed together when it washes them, gestures when it talks
-    float phase = side == 0 ? 0.0f : kPi;
-    float wave = rear_ > 0.9f && activity_ == Activity::kCheering
-                     ? 0.8f + 0.5f * std::sin(time_ * 9.0f + phase)
-                     : 0.0f;
-    float raise = upright * (0.25f + wave) + 1.7f * jump + 0.7f * washing +
-                  talk_blend_ * (0.5f + 0.35f * std::sin(time_ * 3.1f + phase));
-    float inwards =
-        0.35f * washing * (1.0f + 0.4f * std::sin(time_ * 12.0f + phase)) -
-        0.3f * jump;
-    glm::vec3 shoulder =
-        kRaccoonShoulder * glm::vec3(sign, 1.0f, 1.0f) * kScale;
-    parts[side == 0 ? RaccoonModel::kFrontLeft : RaccoonModel::kFrontRight] =
-        body * Translation(shoulder) *
-        glm::rotate(glm::mat4(1.0f), -sign * inwards, kForward) *
-        RotationX(front_swing + lean * 0.65f * upright - raise) * scale;
-
-    // Hind legs: under the hips, turned with the body (not leaned with it),
-    // folded forward when it is upright
-    glm::vec3 hip = (kRaccoonHip * glm::vec3(sign, 1.0f, 1.0f) -
-                     kUp * (kHipDrop * upright)) *
-                    kScale;
-    parts[side == 0 ? RaccoonModel::kHindLeft : RaccoonModel::kHindRight] =
-        frame * Translation(hip) * RotationX(hind_swing - kLegFold * upright) *
-        scale;
+    // The hind feet stand in front of the hips when it is upright; in the air
+    // they come up a bit later than the body
+    QuadrupedPose::Leg& hind = pose.legs[2 + side];
+    glm::quat level = glm::angleAxis(yaw_, kUp);
+    glm::vec3 offset = hind.foot - position_;
+    hind.foot = position_ + pose.rotation * (glm::inverse(level) * offset) +
+                kUp * (0.9f * lift) +
+                pose.rotation *
+                    glm::vec3(sign * (0.012f + 0.03f * sitting),
+                              0.02f * std::max(0.0f, sign * dance),
+                              kFeetForward + 0.03f * sitting) *
+                    (upright * kScale);
+    hind.toes_down = std::max(hind.toes_down, std::min(1.2f * lift, 0.7f));
   }
-  return parts;
+  return SolveQuadruped(skeleton, pose);
 }
 
 RaccoonFans::RaccoonFans(const Raccoon::Ground& ground, Finder finder,

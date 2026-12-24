@@ -21,8 +21,8 @@ std::vector<fur::Strand> Grow(const FurryModel& model,
   if (count == 0 || triangles.empty()) {
     return {};
   }
-  return fur::GenerateStrands(model.positions, model.colors, triangles, count,
-                              seed);
+  return fur::GenerateStrands(model.RestPositions(), model.colors, triangles,
+                              count, seed);
 }
 
 /**
@@ -102,21 +102,19 @@ int FurryRenderer::TakeMovedCount() {
 void FurryRenderer::MoveVertices(std::size_t index, std::size_t begin,
                                  std::size_t end) {
   const Pose& pose = poses_[index];
-  std::vector<glm::mat3> rotations(pose.parts.begin(), pose.parts.end());
   SkinVertex* block = &vertices_[index * block_size_];
   for (std::size_t v = begin; v < end; ++v) {
-    std::size_t part = static_cast<std::size_t>(model_.parts[v]);
-    part = part < pose.parts.size() ? part : 0;
-    const glm::mat3& rotation = rotations[part];
-    glm::vec3 normal = glm::normalize(rotation * model_.normals[v]);
+    const FurryModel::Placement placement = model_.Place(v, pose.parts);
+    glm::vec3 normal = glm::normalize(placement.rotation * model_.normals[v]);
     SkinVertex& vertex = block[v];
-    vertex.position = pose.parts[part] * glm::vec4(model_.positions[v], 1.0f);
+    vertex.position = glm::vec4(placement.position, 1.0f);
     vertex.normal = glm::vec4(normal, 0.0f);
     // Spines stand up (e.g. a startled hedgehog)
     vertex.bend = glm::vec4(
         model_.spines[v] ? normal * (0.9f * pose.bristle) : glm::vec3(0.0f),
         0.0f);
-    vertex.comb = glm::vec4(glm::normalize(rotation * model_.combs[v]), 0.0f);
+    vertex.comb =
+        glm::vec4(glm::normalize(placement.rotation * model_.combs[v]), 0.0f);
   }
 }
 

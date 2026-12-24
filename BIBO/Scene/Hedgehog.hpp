@@ -5,10 +5,11 @@
 #include <cstdint>
 #include <functional>
 #include <glm/glm.hpp>
-#include <glm/gtc/quaternion.hpp>
 #include <random>
+#include <vector>
 
 #include "Actor.hpp"
+#include "Footwork.hpp"
 
 namespace bibo {
 namespace world {
@@ -18,10 +19,13 @@ class WorldGenerator;
 namespace scene {
 /**
  * A large hedgehog that strolls around its home on the track: it walks to a
- * spot nearby, sniffs around for a while and walks on. When the bear comes
- * close it scurries away from it. The bear is knocked over when it runs into
- * one (an obstacle). Only the behavior, the scene draws it (HedgehogRenderer)
- * and moves its collision sphere.
+ * spot nearby, sniffs around for a while (its nose on the ground or up in the
+ * wind, sometimes it shakes itself) and walks on. When the bear comes close it
+ * scurries away from it, earlier when the bear runs. If that does not help, or
+ * after the bear ran into it, it curls up into a ball of spines, waits, peeks
+ * out and only goes on when the bear is gone. The bear is knocked over when it
+ * runs into one (an obstacle). Only the behavior, the scene draws it
+ * (HedgehogRenderer) and moves its collision sphere.
  */
 class Hedgehog : public Animal {
  public:
@@ -54,6 +58,8 @@ class Hedgehog : public Animal {
   // It scurries away from the bear when it comes this close, this much faster
   // than it walks
   static constexpr float kShyDistance = 4.0f, kScurryFactor = 1.8f;
+  // It curls up when the bear comes this close
+  static constexpr float kCurlDistance = 2.2f;
 
   /**
    * @param home Where it lives (it starts there, looking along startDirection)
@@ -87,23 +93,39 @@ class Hedgehog : public Animal {
   float GetColliderRadius() const override;
   bool IsWalking() const { return walking_; }
   bool IsScurrying() const { return scurrying_; }
+  bool IsCurledUp() const { return curl_time_ >= 0.0f; }
+  /**
+   * How far it is curled up right now (0 to 1)
+   */
+  float GetCurl() const { return curl_; }
 
   /**
-   * What is drawn: the body and the feet
+   * What is drawn
    */
   struct Pose {
-    glm::vec3 body_position;  // origin of the model
-    glm::quat body_rotation;
-    // front left, front right, hind left, hind right (origins of the foot
-    // models)
+    std::vector<glm::mat4> parts;  // indexed by HedgehogModel::Part
+    // front left, front right, hind left, hind right: on the ground (or in the
+    // air while they step)
     std::array<glm::vec3, 4> feet;
-    glm::quat foot_rotation;
     float bristle = 0.0f;  // 0 to 1: the spines stand up (startled)
   };
   Pose GetPose() const;
 
  private:
   void ChooseTarget();
+  /**
+   * Away from the bear
+   * @return false if there is no way
+   */
+  bool Scurry(glm::vec2 from_bear);
+  void CurlUp();
+  void Stop(float wait);
+  void Walk(float time_delta);
+  /**
+   * How it reacts to the bear
+   */
+  void React(float time_delta);
+  float GetHop() const;  // how high it is in the air
 
   glm::vec2 home_, start_heading_;
   Ground ground_;
@@ -115,9 +137,15 @@ class Hedgehog : public Animal {
   glm::vec2 target_;
   bool walking_ = false;
   bool scurrying_ = false;  // away from the bear
-  glm::vec2 bear_ = glm::vec2(1e9f);
-  float wait_time_ = 0.0f;   // sniffing before it walks on
-  float gait_phase_ = 0.0f;  // steps (1 per stride)
+  glm::vec3 bear_ = glm::vec3(1e9f), last_bear_ = glm::vec3(1e9f);
+  float haste_ = 0.0f;      // 0 to 1: how fast the bear runs around
+  float wait_time_ = 0.0f;  // sniffing before it walks on
+  int rests_ = 0;
+  Footwork feet_;
+  float speed_ = 0.0f, turn_ = 0.0f;
+  float curl_time_ = -1.0f;  // since it curled up, -1 if it is not
+  float curl_ = 0.0f, peek_ = 0.0f;
+  float head_yaw_ = 0.0f, head_pitch_ = 0.0f, alert_ = 0.0f;
   float stride_ = 0.0f;  // 0 standing, 1 walking (blends the steps in and out)
   float time_ = 0.0f;
   float hop_time_ = -1.0f;  // since it was startled, -1 if it is not hopping

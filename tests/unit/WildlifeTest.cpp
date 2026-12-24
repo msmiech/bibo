@@ -55,10 +55,10 @@ bool IsFinite(const glm::mat4& matrix) {
 /**
  * What every model of an animal with fur must be: complete, finite, with unit
  * normals and fur directions, every part with vertices, and fur that grows all
- * over it
+ * over it (except on the eyes and other bare parts)
  */
 void CheckFurryModel(const FurryModel& model, int part_count,
-                     std::size_t strand_count) {
+                     std::size_t strand_count, const std::set<int>& bare) {
   using bibo::resources::SkinnedModel;
   const std::size_t vertices = model.positions.size();
   REQUIRE(vertices > 0);
@@ -67,6 +67,9 @@ void CheckFurryModel(const FurryModel& model, int part_count,
   REQUIRE(model.surfaces.size() == vertices);
   REQUIRE(model.parts.size() == vertices);
   REQUIRE(model.combs.size() == vertices);
+  REQUIRE(model.blend_parts.size() == vertices);
+  REQUIRE(model.blend_weights.size() == vertices);
+  REQUIRE(static_cast<int>(model.joints.size()) == part_count);
   REQUIRE(model.indices.size() % 3 == 0);
   for (unsigned int index : model.indices) {
     REQUIRE(index < vertices);
@@ -85,6 +88,10 @@ void CheckFurryModel(const FurryModel& model, int part_count,
     REQUIRE(std::abs(glm::length(model.combs[v]) - 1.0f) < 1e-3f);
     REQUIRE(model.parts[v] >= 0);
     REQUIRE(model.parts[v] < part_count);
+    REQUIRE(model.blend_parts[v] >= 0);
+    REQUIRE(model.blend_parts[v] < part_count);
+    REQUIRE(model.blend_weights[v] >= 0.0f);
+    REQUIRE(model.blend_weights[v] <= 1.0f);
     parts[model.parts[v]]++;
     surfaces[static_cast<int>(model.surfaces[v])]++;
   }
@@ -97,8 +104,9 @@ void CheckFurryModel(const FurryModel& model, int part_count,
   }
 
   // The strands are spread over the animal, on every part
-  std::vector<bibo::fur::Strand> strands = bibo::fur::GenerateStrands(
-      model.positions, model.colors, model.fur_triangles, strand_count, 5u);
+  std::vector<bibo::fur::Strand> strands =
+      bibo::fur::GenerateStrands(model.RestPositions(), model.colors,
+                                 model.fur_triangles, strand_count, 5u);
   REQUIRE(strands.size() == strand_count);
   std::set<unsigned int> roots;
   std::set<int> furry_parts;
@@ -108,17 +116,21 @@ void CheckFurryModel(const FurryModel& model, int part_count,
   }
   CAPTURE(roots.size());
   CHECK(roots.size() > strand_count / 10);
-  CHECK(static_cast<int>(furry_parts.size()) == part_count);
+  for (int part = 0; part < part_count; ++part) {
+    CAPTURE(part);
+    CHECK(furry_parts.count(part) == (bare.count(part) > 0 ? 0u : 1u));
+  }
 }
 
 /**
- * Lowest point of a part that hangs from a joint (model space of the body)
+ * Lowest point of a part when the animal stands as it is modelled
  */
-float Bottom(const FurryModel& model, int part, float joint_height) {
+float Bottom(const FurryModel& model, int part) {
   float bottom = 1e9f;
-  for (std::size_t v = 0; v < model.positions.size(); ++v) {
+  std::vector<vec3> positions = model.RestPositions();
+  for (std::size_t v = 0; v < positions.size(); ++v) {
     if (model.parts[v] == part) {
-      bottom = std::min(bottom, model.positions[v].y + joint_height);
+      bottom = std::min(bottom, positions[v].y);
     }
   }
   return bottom;
@@ -173,52 +185,57 @@ TEST_CASE(
   using bibo::scene::kSquirrelHeight;
   SECTION("The squirrel: red with a white belly, the tail stands up") {
     SquirrelModel model = SquirrelModel::Build();
-    CheckFurryModel(model, SquirrelModel::kPartCount, 7000);
-    for (int leg : {SquirrelModel::kFrontLeft, SquirrelModel::kFrontRight}) {
-      CHECK(std::abs(Bottom(model, leg, bibo::scene::kSquirrelShoulder.y)) <
-            0.02f);
-    }
-    for (int leg : {SquirrelModel::kHindLeft, SquirrelModel::kHindRight}) {
-      CHECK(std::abs(Bottom(model, leg, bibo::scene::kSquirrelHip.y)) < 0.02f);
+    CheckFurryModel(model, SquirrelModel::kPartCount, 7000,
+                    {SquirrelModel::kEyeLeft, SquirrelModel::kEyeRight,
+                     SquirrelModel::kNut});
+    for (int leg = 0; leg < SquirrelModel::kLegCount; ++leg) {
+      CHECK(std::abs(Bottom(model, SquirrelModel::Paw(leg))) < 0.02f);
     }
     float back = -1e9f, tail_tip = -1e9f, red = 0.0f, other = 0.0f;
-    for (std::size_t v = 0; v < model.positions.size(); ++v) {
-      if (model.parts[v] == SquirrelModel::kBody) {
-        back = std::max(back, model.positions[v].y);
-        if (model.positions[v].y > 0.2f) {
+    const std::vector<vec3> positions = model.RestPositions();
+    for (std::size_t v = 0; v < positions.size(); ++v) {
+      if (model.parts[v] == SquirrelModel::kBody ||
+          model.parts[v] == SquirrelModel::kChest) {
+        back = std::max(back, positions[v].y);
+        if (positions[v].y > 0.2f) {
           red += model.colors[v].r;
           other += model.colors[v].g + model.colors[v].b;
         }
       }
-      if (model.parts[v] == SquirrelModel::kTail) {
-        tail_tip = std::max(tail_tip, model.positions[v].y);
+      if (model.parts[v] >= SquirrelModel::kTail &&
+          model.parts[v] <= SquirrelModel::kTailTip) {
+        tail_tip = std::max(tail_tip, positions[v].y);
         // long fur on the tail
         CHECK(model.colors[v].a >= 0.6f - 1e-4f);
       }
     }
     CHECK(back > 0.8f * kSquirrelHeight);
     CHECK(back < 1.1f * kSquirrelHeight);
-    CHECK(tail_tip > 0.9f * bibo::scene::kSquirrelTailHeight);
+    CHECK(tail_tip > SquirrelModel::Skeleton().tail[0].y +
+                         0.9f * bibo::scene::kSquirrelTailHeight);
     CHECK(red > 1.5f * other);  // a red back
   }
   SECTION("The badger: low and broad, a white head with two black stripes") {
     BadgerModel model = BadgerModel::Build();
-    CheckFurryModel(model, BadgerModel::kPartCount, 12000);
-    for (int leg : {BadgerModel::kFrontLeft, BadgerModel::kFrontRight}) {
-      CHECK(std::abs(Bottom(model, leg, bibo::scene::kBadgerShoulder.y)) <
-            0.02f);
+    CheckFurryModel(model, BadgerModel::kPartCount, 12000,
+                    {BadgerModel::kEyeLeft, BadgerModel::kEyeRight});
+    for (int leg = 0; leg < BadgerModel::kLegCount; ++leg) {
+      CHECK(std::abs(Bottom(model, BadgerModel::Paw(leg))) < 0.02f);
     }
     float back = -1e9f, width = 0.0f, length = 0.0f;
     int white = 0, black = 0;
-    for (std::size_t v = 0; v < model.positions.size(); ++v) {
-      vec3 position = model.positions[v];
-      if (model.parts[v] == BadgerModel::kBody) {
+    const std::vector<vec3> positions = model.RestPositions();
+    for (std::size_t v = 0; v < positions.size(); ++v) {
+      vec3 position = positions[v];
+      if (model.parts[v] == BadgerModel::kBody ||
+          model.parts[v] == BadgerModel::kChest) {
         back = std::max(back, position.y);
         width = std::max(width, std::abs(position.x));
         length = std::max(length, std::abs(position.z));
       }
       // The top of the head: white in the middle, black to both sides of it
-      if (model.parts[v] == BadgerModel::kHead && position.y > 0.03f &&
+      if (model.parts[v] == BadgerModel::kHead &&
+          position.y > BadgerModel::Skeleton().neck.y + 0.03f &&
           static_cast<int>(model.surfaces[v]) ==
               bibo::resources::SkinnedModel::kFur) {
         (model.colors[v].r > 0.3f ? white : black)++;
@@ -246,9 +263,10 @@ TEST_CASE("The seagull is made of parts that fit together", "[animals]") {
     return most;
   };
   // The legs reach the ground under the body
-  bibo::world::VegetationMesh legs =
-      BuildCreatureModel(CreatureModel::kSeagullLegs);
-  CHECK(std::abs(extent(legs, 1, -1.0f) - kSeagullStandHeight) < 0.01f);
+  bibo::world::VegetationMesh leg =
+      BuildCreatureModel(CreatureModel::kSeagullLeg);
+  CHECK(std::abs(extent(leg, 1, -1.0f) - bibo::scene::kSeagullHip.y -
+                 kSeagullStandHeight) < 0.01f);
   // The left wing goes to the left (+x), the right one is its mirror image
   bibo::world::VegetationMesh left =
       BuildCreatureModel(CreatureModel::kSeagullWingInnerLeft);
@@ -522,8 +540,8 @@ TEST_CASE(
   REQUIRE(gull.Settle(spot, 7u));
   REQUIRE(gull.GetActivity() == Seagull::Activity::kStanding);
   CHECK(gull.GetPosition() == vec3(2.0f, stand, 3.0f));
-  // On the ground: the body, the legs and the folded wings
-  CHECK(gull.GetParts().size() == 3);
+  // On the ground: the body, the head, the beak, the legs and the folded wings
+  CHECK(gull.GetParts().size() == 6);
 
   // It walks a few steps around its spot
   bool walked = false;
@@ -544,8 +562,8 @@ TEST_CASE(
   gull.Update(kFrame);
   REQUIRE(gull.GetActivity() == Seagull::Activity::kTakingOff);
   CHECK(gull.GetDirection().x < -0.9f);
-  // In the air: the body and the two parts of each wing
-  CHECK(gull.GetParts().size() == 5);
+  // In the air: the two parts of each wing instead of the folded wings
+  CHECK(gull.GetParts().size() == 9);
   float highest = 0.0f, farthest = 0.0f, most_flapping = 0.0f,
         least_flapping = 1.0f;
   for (int i = 0; i < 70 * 60; ++i) {
@@ -586,7 +604,7 @@ TEST_CASE(
   CAPTURE(frames);
   REQUIRE(gull.GetActivity() == Seagull::Activity::kStanding);
   CHECK(gull.GetPosition() == vec3(2.0f, stand, 3.0f));
-  CHECK(gull.GetParts().size() == 3);
+  CHECK(gull.GetParts().size() == 6);
 
   SECTION("After a while it flies off by itself") {
     bool flew = false;
@@ -837,4 +855,288 @@ TEST_CASE(
       REQUIRE(wildlife.GetUpdatedCount() == Total());
     }
   }
+}
+
+TEST_CASE("A running bear scares animals from further away than a walking one",
+          "[animals][wildlife]") {
+  // How close the bear gets before the squirrel runs away
+  auto distance_at = [](float speed) {
+    Squirrel squirrel(Meadow);
+    REQUIRE(squirrel.Settle(vec2(0.0f), 31u));
+    for (float x = 30.0f; x > 0.0f; x -= speed * kFrame) {
+      squirrel.Watch(squirrel.GetPosition() + vec3(x, 1.0f, 0.0f));
+      squirrel.Update(kFrame);
+      if (squirrel.GetActivity() == Roamer::Activity::kFleeing) {
+        return x;
+      }
+    }
+    return 0.0f;
+  };
+  const float walking = distance_at(2.0f), running = distance_at(10.0f);
+  CAPTURE(walking, running);
+  CHECK(walking > 2.0f);
+  CHECK(running > 1.15f * walking);
+}
+
+TEST_CASE("A squirrel gets used to a bear that keeps calm",
+          "[animals][wildlife]") {
+  Squirrel squirrel(Meadow);
+  REQUIRE(squirrel.Settle(vec2(0.0f), 8u));
+  const float shy = squirrel.GetShyDistance();
+  const vec3 bear = squirrel.GetPosition() +
+                    vec3(squirrel.GetHabits().shy_distance + 3.0f, 1.0f, 0.0f);
+  bool fled = false;
+  int busy = 0;
+  for (int i = 0; i < 60 * 60; ++i) {
+    squirrel.Watch(bear);
+    squirrel.Update(kFrame);
+    fled = fled || squirrel.GetActivity() == Roamer::Activity::kFleeing;
+    busy +=
+        i > 45 * 60 && (squirrel.GetActivity() == Roamer::Activity::kResting ||
+                        squirrel.GetActivity() == Roamer::Activity::kWalking)
+            ? 1
+            : 0;
+  }
+  CHECK_FALSE(fled);
+  CHECK(squirrel.GetTrust() > 0.8f);
+  CHECK(squirrel.GetShyDistance() < 0.9f * shy);
+  CHECK(busy > 5 * 60);  // it goes on with what it does
+  // The bear runs: the trust is gone soon
+  for (int i = 0; i < 6 * 60; ++i) {
+    float t = static_cast<float>(i) * kFrame;
+    squirrel.Watch(squirrel.GetPosition() +
+                   vec3(12.0f * std::cos(t), 1.0f, 12.0f * std::sin(t)));
+    squirrel.Update(kFrame);
+  }
+  CHECK(squirrel.GetTrust() < 0.5f);
+}
+
+TEST_CASE("A squirrel runs up a tree and comes down when the bear is gone",
+          "[animals][wildlife]") {
+  const bibo::scene::Trunk tree{vec3(-4.0f, 2.0f, 1.0f), 0.3f, 3.4f};
+  Squirrel squirrel(Meadow, nullptr,
+                    [&tree](vec3, vec3, bibo::scene::Trunk& trunk) {
+                      trunk = tree;
+                      return true;
+                    });
+  REQUIRE(squirrel.Settle(vec2(0.0f), 6u));
+  const vec3 bear(4.0f, 3.0f, 0.0f);
+  float highest = 0.0f, largest_step = 0.0f;
+  vec3 last = squirrel.GetPosition();
+  int climbing = 0;
+  for (int i = 0; i < 12 * 60; ++i) {
+    squirrel.Watch(bear);
+    squirrel.Update(kFrame);
+    climbing += squirrel.GetActivity() == Roamer::Activity::kClimbing ? 1 : 0;
+    // Where it is drawn: no jumps
+    vec3 body(squirrel.GetPose()[SquirrelModel::kBody][3]);
+    if (i > 0) {
+      largest_step = std::max(largest_step, glm::distance(body, last));
+    }
+    last = body;
+    highest = std::max(highest, squirrel.GetPosition().y);
+  }
+  CAPTURE(highest, largest_step);
+  CHECK(climbing > 6 * 60);
+  CHECK(highest > 2.0f + 2.0f);
+  CHECK(largest_step < 0.35f);
+  // It clings to the side away from the bear
+  CHECK(squirrel.GetPosition().x < tree.base.x);
+  for (int i = 0; i < 20 * 60; ++i) {
+    squirrel.Watch(kNobody);
+    squirrel.Update(kFrame);
+  }
+  CHECK(squirrel.GetActivity() != Roamer::Activity::kClimbing);
+  CHECK(std::abs(squirrel.GetPosition().y - 2.0f) < 1e-3f);
+}
+
+TEST_CASE("A frightened animal warns the others of its kind around it",
+          "[animals][wildlife]") {
+  SECTION("A squirrel stops and looks where the bear is") {
+    Squirrel squirrel(Meadow);
+    REQUIRE(squirrel.Settle(vec2(0.0f), 14u));
+    CHECK_FALSE(squirrel.TakeAlarm());
+    squirrel.Watch(kNobody);
+    squirrel.Alarm(vec3(20.0f, 2.0f, 0.0f));
+    int watching = 0;
+    for (int i = 0; i < 10 * 60; ++i) {
+      squirrel.Update(kFrame);
+      watching += squirrel.GetActivity() == Roamer::Activity::kWatching ? 1 : 0;
+      if (i == 2 * 60) {
+        CHECK(squirrel.GetDirection().x > 0.9f);
+      }
+    }
+    CHECK(watching > 2 * 60);
+    CHECK(watching < 6 * 60);  // nothing comes: it goes on
+    CHECK_FALSE(squirrel.TakeAlarm());
+    squirrel.Watch(squirrel.GetPosition() + vec3(1.0f, 0.0f, 0.0f));
+    squirrel.Update(kFrame);
+    CHECK(squirrel.TakeAlarm());
+    CHECK_FALSE(squirrel.TakeAlarm());  // once
+  }
+  SECTION("The gulls take off together, not the ones further away") {
+    // Gulls close to each other and at another place
+    Wildlife::Island island = FlatIsland();
+    island.habitat = [](Wildlife::Kind kind, vec2 position) {
+      return kind == Wildlife::Kind::kSeagull &&
+             (glm::distance(position, vec2(30.0f, 0.0f)) < 14.0f ||
+              glm::distance(position, vec2(-40.0f, 0.0f)) < 14.0f);
+    };
+    Wildlife wildlife(island);
+    auto update = [&](vec3 bear, int frames) {
+      for (int i = 0; i < frames; ++i) {
+        wildlife.Update(kFrame, bear, bear);
+      }
+    };
+    const vec3 start(0.0f, 1.0f, 40.0f);
+    update(start, 1);
+    // A gull that stands with another one next to it, out of reach of the bear
+    // that comes from the other side
+    const std::vector<Seagull>& gulls = wildlife.GetSeagulls();
+    int first = -1, second = -1;
+    vec3 bear(0.0f);
+    for (std::size_t a = 0; a < gulls.size(); ++a) {
+      for (std::size_t b = 0; b < gulls.size(); ++b) {
+        vec2 gap = Flat(gulls[b].GetPosition() - gulls[a].GetPosition());
+        if (a == b || first >= 0 || !gulls[a].IsVisible() ||
+            !gulls[b].IsVisible() || gulls[a].IsAirborne() ||
+            gulls[b].IsAirborne() || glm::length(gap) < 3.0f ||
+            glm::length(gap) > Wildlife::kFlockDistance) {
+          continue;
+        }
+        first = static_cast<int>(a);
+        second = static_cast<int>(b);
+        vec2 out = -glm::normalize(gap) * (Seagull::kShyDistance - 0.5f);
+        bear = gulls[a].GetPosition() + vec3(out.x, 1.0f, out.y);
+      }
+    }
+    REQUIRE(first >= 0);
+    REQUIRE(glm::distance(Flat(gulls[second].GetPosition()), Flat(bear)) >
+            Seagull::kShyDistance);
+    std::vector<std::size_t> others;
+    for (std::size_t i = 0; i < gulls.size(); ++i) {
+      if (gulls[i].IsVisible() && !gulls[i].IsAirborne() &&
+          glm::distance(Flat(gulls[i].GetPosition()), Flat(bear)) > 40.0f) {
+        others.push_back(i);
+      }
+    }
+    REQUIRE_FALSE(others.empty());
+    update(bear, 2);
+    CHECK(gulls[first].IsAirborne());
+    CHECK_FALSE(gulls[second].IsAirborne());  // it needs a moment
+    update(bear, 60);
+    CHECK(gulls[second].IsAirborne());
+    for (std::size_t i : others) {
+      CHECK_FALSE(gulls[i].IsAirborne());
+    }
+  }
+}
+
+TEST_CASE("A squirrel holds a nut in its paws while it nibbles",
+          "[animals][wildlife]") {
+  Squirrel squirrel(Meadow);
+  REQUIRE(squirrel.Settle(vec2(0.0f), 12u));
+  int with_nut = 0, without = 0;
+  for (int i = 0; i < 90 * 60; ++i) {
+    squirrel.Watch(kNobody);
+    squirrel.Update(kFrame);
+    without += squirrel.HasNut() ? 0 : 1;
+    if (squirrel.HasNut() && squirrel.GetUpright() > 0.95f && i % 10 == 0) {
+      ++with_nut;
+      std::vector<glm::mat4> pose = squirrel.GetPose();
+      const vec3 nut(pose[SquirrelModel::kNut][3]);
+      for (int paw :
+           {SquirrelModel::kFrontLeftPaw, SquirrelModel::kFrontRightPaw}) {
+        REQUIRE(glm::distance(vec3(pose[paw][3]), nut) <
+                0.12f * Squirrel::kScale);
+      }
+    }
+  }
+  CHECK(with_nut > 10);
+  CHECK(without > 60);
+}
+
+TEST_CASE("A badger throws up earth when it digs and scratches itself",
+          "[animals][wildlife]") {
+  Badger badger(Meadow);
+  REQUIRE(badger.Settle(vec2(0.0f), 77u));
+  std::size_t most = 0;
+  int scratching = 0;
+  for (int i = 0; i < 120 * 60; ++i) {
+    badger.Watch(kNobody);
+    badger.Update(kFrame);
+    scratching += badger.IsScratching() ? 1 : 0;
+    std::vector<Badger::Clod> clods = badger.GetClods();
+    REQUIRE((clods.empty() || badger.IsDigging()));
+    most = std::max(most, clods.size());
+    for (const Badger::Clod& clod : clods) {
+      REQUIRE(clod.size > 0.0f);
+      REQUIRE(clod.position.y > 2.0f - 0.05f);  // not under the ground
+      REQUIRE(glm::distance(clod.position, badger.GetPosition()) < 2.0f);
+    }
+  }
+  CHECK(most >= 4);
+  CHECK(scratching > 30);
+}
+
+TEST_CASE("A seagull steps, pecks, preens and calls, and looks at the bear",
+          "[animals][wildlife]") {
+  using Act = Seagull::Act;
+  Seagull::Ground shore = [](vec2, float& height) {
+    height = 1.0f;
+    return true;
+  };
+  Seagull gull(shore, [](vec2) { return 1.0f; });
+  std::set<Act> acts;
+  int steps = 0;
+  // The parts: the body, the head, the beak and the legs
+  for (std::uint32_t seed : {7u, 10u, 13u, 16u}) {
+    REQUIRE(gull.Settle(vec2(0.0f), seed));
+    float lifted = 0.0f;
+    for (int i = 0; i < 40 * 60 && !gull.IsAirborne(); ++i) {
+      gull.Watch(kNobody);
+      gull.Update(kFrame);
+      if (gull.IsAirborne()) {
+        break;
+      }
+      acts.insert(gull.GetAct());
+      std::vector<Seagull::Part> parts = gull.GetParts();
+      REQUIRE(parts.size() == 6);
+      REQUIRE(parts[3].model == CreatureModel::kSeagullLeg);
+      REQUIRE(parts[4].model == CreatureModel::kSeagullLeg);
+      // At least one foot is on the ground, none is in it
+      float lowest = 1e9f, highest = -1e9f;
+      for (int leg = 3; leg <= 4; ++leg) {
+        const float length =
+            bibo::scene::kSeagullStandHeight + bibo::scene::kSeagullHip.y;
+        float foot =
+            (parts[leg].position +
+             parts[leg].rotation * vec3(0.0f, -length * parts[leg].scale, 0.0f))
+                .y;
+        lowest = std::min(lowest, foot);
+        highest = std::max(highest, foot);
+      }
+      REQUIRE(std::abs(lowest - 1.0f) < 0.02f);
+      if (highest > 1.02f && lifted <= 1.02f) {
+        ++steps;
+      }
+      lifted = highest;
+    }
+  }
+  CHECK(steps > 6);
+  CHECK(acts == std::set<Act>{Act::kLook, Act::kPeck, Act::kPreen, Act::kCall});
+
+  // The bear comes closer, from the side: the head turns to it, the gull stays
+  REQUIRE(gull.Settle(vec2(0.0f), 7u));
+  const vec3 bear =
+      gull.GetPosition() + vec3(Seagull::kShyDistance + 4.0f, 0.5f, 0.0f);
+  const float neck = gull.GetParts()[1].position.y;
+  for (int i = 0; i < 60; ++i) {
+    gull.Watch(bear);
+    gull.Update(kFrame);
+  }
+  REQUIRE_FALSE(gull.IsAirborne());
+  const Seagull::Part head = gull.GetParts()[1];
+  CHECK((head.rotation * vec3(0.0f, 0.0f, 1.0f)).x > 0.6f);
+  CHECK(head.position.y > neck + 0.02f);  // it stretches its neck
 }

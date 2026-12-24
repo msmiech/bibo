@@ -30,11 +30,27 @@ std::uint64_t CellKey(int x, int z) {
   return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32) |
          static_cast<std::uint32_t>(z);
 }
+
+template <typename Animal>
+void Warn(std::vector<Animal>& animals, glm::vec3 bear, float distance) {
+  for (Animal& frightened : animals) {
+    if (!frightened.TakeAlarm()) {
+      continue;
+    }
+    for (Animal& other : animals) {
+      if (&other != &frightened && other.IsVisible() &&
+          glm::distance(Flat(other.GetPosition()),
+                        Flat(frightened.GetPosition())) < distance) {
+        other.Alarm(bear);
+      }
+    }
+  }
+}
 }  // namespace
 
 Wildlife::Wildlife(Island island) : island_(std::move(island)) {
   for (std::size_t i = 0; i < kSquirrelCount; ++i) {
-    squirrels_.emplace_back(island_.ground, island_.path);
+    squirrels_.emplace_back(island_.ground, island_.path, island_.trees);
     residents_.push_back({Kind::kSquirrel, i});
   }
   for (std::size_t i = 0; i < kBadgerCount; ++i) {
@@ -185,6 +201,12 @@ void Wildlife::Advance(Resident& resident, float time_delta,
   }
 }
 
+void Wildlife::SpreadAlarms(glm::vec3 bear) {
+  Warn(squirrels_, bear, kAlarmDistance);
+  Warn(badgers_, bear, kAlarmDistance);
+  Warn(seagulls_, bear, kFlockDistance);
+}
+
 void Wildlife::Census(glm::vec3 bear, const Viewer& viewer) {
   auto noticed = [&](glm::vec3 position) {
     return viewer.sees &&
@@ -263,6 +285,7 @@ void Wildlife::Update(float time_delta, glm::vec3 bear, glm::vec3 bear_head,
       ++updated_count_;
     }
   }
+  SpreadAlarms(bear_head);
 }
 
 void Wildlife::Update(float time_delta, glm::vec3 bear, glm::vec3 bear_head) {

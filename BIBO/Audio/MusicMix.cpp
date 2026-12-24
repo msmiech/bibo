@@ -12,6 +12,8 @@ namespace {
 // The next section is taken over this long before it is played (seconds), and
 // the composer begins with the one after it then
 const float kTakeAhead = 2.0f;
+
+bool IsFree(const std::unique_ptr<Section>& slot) { return !slot; }
 }  // namespace
 
 MusicMix::MusicMix(int sample_rate, bool enabled)
@@ -102,7 +104,7 @@ void MusicMix::Exchange() {
     }
     for (std::unique_ptr<Section>& section : retired_) {
       if (section) {
-        auto free = std::ranges::find(played_, nullptr);
+        auto free = std::ranges::find_if(played_, IsFree);
         if (free == played_.end()) {
           break;
         }
@@ -156,7 +158,7 @@ void MusicMix::Retire(std::unique_ptr<Section>& section) {
   if (!section) {
     return;
   }
-  auto free = std::ranges::find(retired_, nullptr);
+  auto free = std::ranges::find_if(retired_, IsFree);
   if (free != retired_.end()) {
     *free = std::move(section);
   }

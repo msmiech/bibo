@@ -108,7 +108,7 @@ void main()
 	float specular = glossiness * pow(max(dot(N, H), 0.0), shininess) * step(0.0, NdotL);
 	float lit = sunShadow(worldPosition, N);
 	vec3 sun = frame.sunColorNormalMapping.rgb / PI;
-	vec3 sky = skyLight(N, 0.85);
+	vec3 sky = ambientLight(N);
 
 	vec3 color = occlusion * (sky * albedo + lit * sun * (albedo * diffuse + specular));
 

@@ -128,7 +128,7 @@ unique_ptr<audio::MusicPlayer> music;
 audio::VariantPicker beaver_voice(audio::SoundEffect::kBeaver);
 audio::VariantPicker bear_voice(audio::SoundEffect::kBear);  // Mishka
 audio::VariantPicker raccoon_voice(audio::SoundEffect::kRaccoon);
-// Shadow maps, HDR image, bloom, auto exposure and tone mapping
+// Shadow maps, HDR image, bloom, sun shafts, auto exposure, color grading
 unique_ptr<render::Renderer> renderer;
 
 #ifdef _WIN32
@@ -851,7 +851,7 @@ render::RenderSettings CurrentRenderSettings() {
 }
 
 void Draw() {
-  // Shadow maps, the scene in HDR, bloom, exposure and tone mapping
+  // Shadow maps, the scene in HDR, exposure, bloom, sun shafts and grading
   // (render::Renderer)
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   renderer->Render(game_scene->GetRenderer(), CurrentRenderSettings(),
@@ -1040,7 +1040,7 @@ void HandleFKey(int key) {
       break;
     case GLFW_KEY_F11:
       if (settings.hdr) {
-        Toggle(settings.bloom, "Bloom (requires HDR)");
+        Toggle(settings.bloom, "Bloom and sun shafts (requires HDR)");
       }
       break;
     default:

@@ -56,7 +56,9 @@ const std::vector<ShaderProgram>& GameShaderPrograms() {
       {"Shader/fullscreen.vert", "Shader/ground_fog_field.frag"},
       // Post processing (BIBO/Render/Renderer.cpp)
       {"Shader/fullscreen.vert", "Shader/bright_pass.frag"},
-      {"Shader/fullscreen.vert", "Shader/gaussian_blur_shader.frag"},
+      {"Shader/fullscreen.vert", "Shader/bloom_downsample.frag"},
+      {"Shader/fullscreen.vert", "Shader/tent_blur.frag"},
+      {"Shader/fullscreen.vert", "Shader/sun_shafts.frag"},
       {"Shader/fullscreen.vert", "Shader/luminance.frag"},
       {"Shader/fullscreen.vert", "Shader/exposure.frag"},
       {"Shader/fullscreen.vert", "Shader/post_processing_shader.frag"},

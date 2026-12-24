@@ -43,7 +43,7 @@
 				<input type="checkbox" data-checked="hdr"/>
 			</label>
 			<label class="row" data-class-disabled="!hdr">
-				<span class="label">Bloom (requires HDR)</span>
+				<span class="label">Bloom, sun shafts (requires HDR)</span>
 				<input type="checkbox" data-checked="bloom" data-attrif-disabled="!hdr"/>
 			</label>
 			<label class="row">

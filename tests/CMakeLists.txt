@@ -49,6 +49,7 @@ add_executable(bibo_tests
 	gl/GroundFogRenderTest.cpp
 	gl/MenuTest.cpp
 	gl/ModelTest.cpp
+	gl/RendererTest.cpp
 	gl/RenderUtilTest.cpp
 	gl/SceneTest.cpp
 	gl/ShaderTest.cpp

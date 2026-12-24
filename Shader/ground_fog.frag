@@ -20,7 +20,7 @@ uniform int steps;
 
 layout(location = 0) out vec4 fog;
 
-const vec3 FOG_ALBEDO = vec3(0.9, 0.94, 1.0);
+const vec3 FOG_ALBEDO = vec3(0.86, 0.92, 0.93);
 
 /**
 * Extinction of the fog at a point (per unit)
@@ -92,8 +92,10 @@ void main()
 
 	//Light of the fog: the sky from above and the horizon, the sun (stronger towards it)
 	vec3 ambient = mix(skyLight(vec3(0.0, 1.0, 0.0), 0.95), skyLight(normalize(vec3(direction.x, 0.05, direction.z)), 0.7), 0.5);
+	//The droplets mix the light of all directions: paler than the blue sky above, with the sunlight from the ground
+	ambient = mix(ambient, vec3(dot(ambient, vec3(0.2126, 0.7152, 0.0722))), 0.45) * 0.85 + frame.groundAmbient.rgb * 0.3;
 	float towardsSun = dot(direction, sunDirection());
-	vec3 sun = frame.sunColorNormalMapping.rgb * 0.2 * mix(1.0, phase(towardsSun, 0.55), 0.6);
+	vec3 sun = frame.sunColorNormalMapping.rgb * 0.24 * mix(1.0, phase(towardsSun, 0.55), 0.6);
 
 	//A different start along the ray for each pixel of a 4 x 4 block (ordered dither), the blur evens them out
 	const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);

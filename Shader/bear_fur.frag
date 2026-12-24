@@ -64,7 +64,7 @@ void main()
 	vec3 specular = sun * ((stiff ? 0.22 : 0.1) * primary + 0.25 * secondary * albedo) * wrap * occlusion;
 
 	float lit = sunShadow(worldPosition, N);
-	vec3 sky = skyLight(N, 0.85);
+	vec3 sky = ambientLight(N);
 	vec3 backlight = sun * pow(clamp(dot(-L, V), 0.0, 1.0), 3.0) * t * 0.5;
 
 	vec3 color = sky * albedo * occlusion + lit * (sun * albedo * diffuse * occlusion + specular + backlight * albedo);

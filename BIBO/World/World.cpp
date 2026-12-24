@@ -50,7 +50,7 @@ Atmosphere Atmosphere::PolarDay(float elevation, float azimuth) {
   float e = glm::radians(elevation), a = glm::radians(azimuth);
   atmosphere.to_sun = glm::vec3(std::cos(e) * std::sin(a), std::sin(e),
                                 std::cos(e) * std::cos(a));
-  atmosphere.sun_color = glm::vec3(1.0f, 0.93f, 0.82f) * 4.2f;
+  atmosphere.sun_color = glm::vec3(1.0f, 0.78f, 0.50f) * 5.6f;
   return atmosphere;
 }
 
@@ -243,8 +243,9 @@ void World::FillFrameUniforms(render::FrameUniforms& uniforms) const {
       glm::vec4(atmosphere_.sun_color, uniforms.sun_color_normal_mapping.w);
   uniforms.sky_ambient_snow =
       glm::vec4(0.45f, 0.55f, 0.7f, atmosphere_.snow_on_objects);
+  // Sunlight that the ground and the rocks scatter back into the shade
   uniforms.ground_ambient =
-      glm::vec4(0.05f, 0.06f, 0.05f, atmosphere_.aurora_intensity);
+      glm::vec4(0.06f * atmosphere_.sun_color, atmosphere_.aurora_intensity);
   uniforms.fog_density =
       glm::vec4(atmosphere_.fog_density, atmosphere_.fog_falloff,
                 generator_->GetSeaLevel(), atmosphere_.fog_maximum);

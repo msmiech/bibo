@@ -1,8 +1,10 @@
+#include <GL/glew.h>
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -71,6 +73,77 @@ TEST_CASE("The documents of the menus have no mistakes", "[gl][menu]") {
   menu.SetHelpVisible(true);
   draw();
   CHECK(errors.Text().empty());
+  CHECK(gl.Errors().empty());
+}
+
+TEST_CASE("The game is seen blurred through the glass of the menus",
+          "[gl][menu]") {
+  const int width = 1280, height = 720;
+  GlContext gl(width, height);
+  AssetWorkingDirectory assets;
+  Settings settings;
+  Menu menu(&gl.Window(), settings, [](MenuAction) {});
+  // The image that the menu is laid out for (the window can be smaller)
+  menu.OnFramebufferResized(width, height);
+  glViewport(0, 0, width, height);
+
+  struct Pixel {
+    unsigned char r, g, b, a;
+  };
+  // A part of the pause menu left of the buttons, without any text: the game
+  // behind it is an area in one color or stripes of 4 pixels
+  const int part_width = 24;
+  auto draw = [&](float even, float odd) {
+    glEnable(GL_SCISSOR_TEST);
+    for (int x = 0; x < width; x += 4) {
+      float brightness = x / 4 % 2 == 0 ? even : odd;
+      glScissor(x, 0, 4, height);
+      // Any alpha: the menu must not depend on it
+      glClearColor(brightness, brightness, brightness, 0.3f);
+      glClear(GL_COLOR_BUFFER_BIT);
+    }
+    glDisable(GL_SCISSOR_TEST);
+    menu.Update();
+    menu.Render();
+    std::vector<Pixel> pixels(part_width);
+    glReadPixels(width / 2 - 200, height / 2, part_width, 1, GL_RGBA,
+                 GL_UNSIGNED_BYTE, pixels.data());
+    return pixels;
+  };
+  auto luminance = [](Pixel pixel) {
+    auto linear = [](unsigned char value) {
+      return std::pow(static_cast<float>(value) / 255.0f, 2.2f);
+    };
+    return 0.2126f * linear(pixel.r) + 0.7152f * linear(pixel.g) +
+           0.0722f * linear(pixel.b);
+  };
+
+  menu.ShowPauseMenu();
+  const Pixel white = draw(1.0f, 1.0f)[0];
+  const Pixel black = draw(0.0f, 0.0f)[0];
+  // Transparent
+  CHECK(white.g > black.g + 20);
+  // The text (#fff3d9) can be read in front of white, with the contrast that
+  // the WCAG asks for
+  const float text = luminance({0xff, 0xf3, 0xd9, 0xff});
+  CHECK((text + 0.05f) / (luminance(white) + 0.05f) > 4.5f);
+  // Frosted: the stripes run together
+  int lowest = 255, highest = 0;
+  for (Pixel pixel : draw(1.0f, 0.0f)) {
+    lowest = std::min<int>(lowest, pixel.g);
+    highest = std::max<int>(highest, pixel.g);
+  }
+  CHECK(lowest > black.g + 5);
+  CHECK(highest - lowest < 8);
+
+  // Next to the menu the game stays as it is
+  menu.Hide();
+  menu.SetHelpVisible(true);
+  draw(0.5f, 0.5f);
+  Pixel beside;
+  glReadPixels(width - 100, height / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE,
+               &beside);
+  CHECK(std::abs(beside.g - 128) <= 1);
   CHECK(gl.Errors().empty());
 }
 

@@ -1,7 +1,5 @@
 #ifndef BIBO_UI_MENU_HPP_
 #define BIBO_UI_MENU_HPP_
-#include <GLFW/glfw3.h>
-
 #include <functional>
 #include <memory>
 #include <string>
@@ -9,6 +7,8 @@
 
 #include "../Util/Settings.hpp"
 #include "Hud.hpp"
+
+struct GLFWwindow;
 
 namespace bibo {
 namespace ui {

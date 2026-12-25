@@ -4,10 +4,12 @@
  * Sizes are given in dp: the game scales the menus so that the window is always 720dp high (and at least 800dp wide),
  * whatever its resolution. Only font effects are in pixels, see the end of this file.
  *
- * A storybook: wooden boards, pages of parchment and chunky golden letters. Nothing is an image, the wood, the paw prints
- * and the nails are gradients.
- * Colors: gold #ffc63d (light #ffe9a8, dark #e8801e), plum outlines #2a1236, wood #b9783c #8a5428 #5a3219,
- * parchment #f7e7c1 (dark #e6cd96), ink #4a2a14 (light #76512f), leaf green #6fae3a
+ * Amber glass: the panels are frosted glass in the color of honey that turns into the green of the sea at the bottom, with
+ * a honeycomb in a corner; the buttons are cut like crystals. Nothing is an image: the blur is a backdrop-filter, the
+ * shapes are the decorators crystal() and honeycomb() of the game (BIBO/UI/CrystalDecorators.hpp), the paw print consists
+ * of gradients.
+ * Colors: honey #ffc63d (light #ffe9a8, dark #f08a1c), amber #6b2f0a (dark #2b1206), sea #3fc9bd (dark #0c4a52),
+ * text #fff3d9 (secondary #ecc994), outlines of the title #2a1236
  */
 
 body
@@ -18,7 +20,7 @@ body
 	font-weight: normal;
 	font-style: normal;
 	font-size: 18dp;
-	color: #4a2a14;
+	color: #fff3d9;
 }
 
 div, p, h1, h2
@@ -26,43 +28,46 @@ div, p, h1, h2
 	display: block;
 }
 
-/* ---------- Materials ---------- */
+/* ---------- Glass ---------- */
 
-/* Boards: the light from above, the grain, a dark edge */
-.wood
+/*
+ * Frosted amber: light from above in the edge, two faint reflections. It must be dark enough for the light text also in
+ * front of snow or the sky (tested in tests/gl/MenuTest.cpp).
+ */
+.glass
 {
-	border: 4dp #3d2010;
-	border-radius: 22dp 18dp 24dp 16dp;
-	decorator: repeating-linear-gradient(87deg, #3d201000 0dp, #3d201038 3dp, #3d201000 7dp, #ffd89a14 12dp, #3d201026 16dp, #3d201000 23dp),
-		linear-gradient(to bottom, #b9783c 0%, #8a5428 45%, #6b3c1d 100%);
-	box-shadow: 0dp 10dp 0dp #2a123690, 0dp 3dp 0dp #ffd89a60 inset;
+	border: 1.5dp #ffe3a07a;
+	border-radius: 26dp;
+	backdrop-filter: blur(10dp) saturate(1.35) brightness(0.72);
+	decorator: linear-gradient(112deg, #fff3d000 14%, #fff3d016 14.2%, #fff3d00a 30%, #fff3d000 30.2%, #fff3d000 34%, #fff3d010 34.2%, #fff3d008 38%, #fff3d000 38.2%),
+		linear-gradient(168deg, #f5a83e70 0%, #a856179c 28%, #5e2a0cb4 62%, #0b525ab4 100%);
+	box-shadow: 0dp 14dp 44dp #1a0a0490, 0dp 1.5dp 0dp #fff6d8a0 inset;
 }
-/* A page of an old book: darker at the edges */
-.page
-{
-	border: 2dp #a87b45;
-	border-radius: 12dp 16dp 10dp 14dp;
-	background-color: #f7e7c1;
-	box-shadow: 0dp 0dp 26dp #b9783c70 inset;
-}
-/* The title of a panel hangs over its upper edge */
-.ribbon
+/* Honey in the lower right corner of a panel */
+.comb
 {
 	position: absolute;
-	top: -42dp;
-	left: 50%;
-	width: 300dp;
-	height: 62dp;
-	margin-left: -154dp;
-	z-index: 1;
-	border: 4dp #2a1236;
-	border-radius: 14dp;
-	decorator: linear-gradient(to bottom, #8b4bb0 0%, #64308a 60%, #4c2170 100%);
-	box-shadow: 0dp 6dp 0dp #2a123690, 0dp 3dp 0dp #e2b6ff70 inset;
-	text-align: center;
-	transform: rotate(-1.5deg);
+	right: 8dp;
+	bottom: 8dp;
+	width: 62%;
+	height: 62%;
+	decorator: honeycomb(#ffcf5cd8 25dp);
+	pointer-events: none;
 }
-.ribbon h1
+/* The title of a panel: a piece of sea glass on its upper edge */
+.plate
+{
+	position: absolute;
+	top: -34dp;
+	left: 50%;
+	width: 320dp;
+	height: 62dp;
+	margin-left: -160dp;
+	z-index: 1;
+	decorator: crystal(#62e6d6d8 #12808ae0 #eafffa 26dp 3dp);
+	text-align: center;
+}
+.plate h1
 {
 	line-height: 60dp;
 	font-size: 34dp;
@@ -74,7 +79,7 @@ div, p, h1, h2
 .hints
 {
 	font-size: 16dp;
-	color: #76512f;
+	color: #ecc994;
 }
 .key
 {
@@ -82,13 +87,12 @@ div, p, h1, h2
 	min-width: 14dp;
 	margin: 0 7dp 0 20dp;
 	padding: 2dp 8dp 3dp;
-	border: 2dp #76512f;
-	border-bottom-width: 4dp;
-	border-radius: 7dp;
-	background-color: #fff6dd;
+	border: 1.5dp #b9fff4a0;
+	border-radius: 8dp;
+	background-color: #3fc9bd40;
 	font-size: 15dp;
 	text-align: center;
-	color: #4a2a14;
+	color: #ffffff;
 }
 .key.first, .key.joined
 {
@@ -96,25 +100,19 @@ div, p, h1, h2
 }
 
 /*
- * Buttons are boards. The focused one turns golden, grows and gets the paw print, the mouse moves the focus to the button
- * under it.
+ * Buttons are crystals. The focused one is full of light, grows and gets the paw print, the mouse moves the focus to the
+ * button under it.
  */
 button
 {
 	display: block;
 	position: relative;
 	box-sizing: border-box;
-	width: 310dp;
+	width: 320dp;
 	height: 58dp;
 	margin: 0 0 14dp;
-	border: 3dp #3d2010;
-	border-radius: 14dp 10dp 16dp 9dp;
-	decorator: radial-gradient(circle 4dp at 14dp 50%, #2f180c 80%, #2f180c00 100%),
-		radial-gradient(circle 4dp at 290dp 50%, #2f180c 80%, #2f180c00 100%),
-		repeating-linear-gradient(3deg, #3d201000 0dp, #3d201030 3dp, #3d201000 6dp, #ffd89a18 10dp, #3d201000 17dp),
-		linear-gradient(to bottom, #c98a4b 0%, #a4672f 50%, #82491f 100%);
-	box-shadow: 0dp 5dp 0dp #2a1236a0, 0dp 2dp 0dp #ffe2b080 inset;
-	line-height: 52dp;
+	decorator: crystal(#ffbe5470 #a34e10a0 #ffedc4e0 25dp 2.5dp);
+	line-height: 57dp;
 	font-size: 25dp;
 	letter-spacing: 2dp;
 	text-align: center;
@@ -126,15 +124,14 @@ button
 }
 button:focus
 {
-	border-color: #6d2f0a;
-	decorator: linear-gradient(to bottom, #ffe58c 0%, #ffc02e 45%, #ee8b1c 100%);
-	box-shadow: 0dp 6dp 0dp #2a1236b0, 0dp 3dp 0dp #fffbe0d0 inset;
+	decorator: crystal(#ffe07af2 #f59a22f2 #fffdf0 25dp 3dp);
+	filter: drop-shadow(#ffb02ea0 0dp 0dp 9dp);
 	color: #ffffff;
 	transform: scale(1.08);
 }
 button:active
 {
-	decorator: linear-gradient(to bottom, #f0a52a 0%, #ee8b1c 100%);
+	decorator: crystal(#ffc84af2 #dd7612f2 #fff3d0 25dp 3dp);
 	transform: scale(1.02);
 }
 
@@ -143,15 +140,11 @@ button:active
 {
 	display: none;
 	position: absolute;
-	top: 9dp;
-	left: 14dp;
+	top: 11dp;
+	left: 30dp;
 	width: 34dp;
 	height: 34dp;
-	decorator: radial-gradient(ellipse 9dp 7dp at 17dp 23dp, #6d2f0a 88%, #6d2f0a00 100%),
-		radial-gradient(ellipse 3.6dp 4.4dp at 5.5dp 15dp, #6d2f0a 82%, #6d2f0a00 100%),
-		radial-gradient(ellipse 3.6dp 4.8dp at 12.5dp 8dp, #6d2f0a 82%, #6d2f0a00 100%),
-		radial-gradient(ellipse 3.6dp 4.8dp at 21.5dp 8dp, #6d2f0a 82%, #6d2f0a00 100%),
-		radial-gradient(ellipse 3.6dp 4.4dp at 28.5dp 15dp, #6d2f0a 82%, #6d2f0a00 100%);
+	decorator: radial-gradient(ellipse 9.0dp 7.0dp at 17.0dp 23.0dp, #6d2f0a 88%, #6d2f0a00 100%), radial-gradient(ellipse 3.6dp 4.4dp at 5.5dp 15.0dp, #6d2f0a 82%, #6d2f0a00 100%), radial-gradient(ellipse 3.6dp 4.8dp at 12.5dp 8.0dp, #6d2f0a 82%, #6d2f0a00 100%), radial-gradient(ellipse 3.6dp 4.8dp at 21.5dp 8.0dp, #6d2f0a 82%, #6d2f0a00 100%), radial-gradient(ellipse 3.6dp 4.4dp at 28.5dp 15.0dp, #6d2f0a 82%, #6d2f0a00 100%);
 }
 button:focus .paw
 {
@@ -165,7 +158,7 @@ button:focus .paw
 }
 
 
-/* ---------- Main menu: a signpost on the left, the island on the right ---------- */
+/* ---------- Main menu: crystals on the left, the island on the right ---------- */
 
 #main-menu .side
 {
@@ -174,10 +167,21 @@ button:focus .paw
 	bottom: 0;
 	left: 0;
 	box-sizing: border-box;
-	width: 620dp;
+	width: 640dp;
 	padding: 62dp 0 0 64dp;
 	overflow: hidden;
-	decorator: linear-gradient(to right, #2a1236d9 0%, #2a1236a0 50%, #2a123600 100%);
+	decorator: linear-gradient(to right, #4a1f0890 0%, #4a1f0858 45%, #4a1f0800 100%);
+}
+/* In the lower left corner */
+#main-menu .comb
+{
+	left: 0;
+	right: auto;
+	bottom: 0;
+	width: 620dp;
+	height: 560dp;
+	decorator: honeycomb(#ffc545c0 46dp);
+	transform: scale(-1, 1);
 }
 #main-menu .title
 {
@@ -219,70 +223,52 @@ button:focus .paw
 	line-height: 1.4;
 	color: #fff1cf;
 }
-#main-menu .signpost
-{
-	position: relative;
-	width: 330dp;
-	padding-top: 14dp;
-}
-#main-menu .post
-{
-	position: absolute;
-	top: 0;
-	left: 142dp;
-	width: 28dp;
-	height: 2000dp;
-	border: 3dp #3d2010;
-	border-radius: 8dp;
-	decorator: linear-gradient(to right, #9a602e 0%, #7a4620 55%, #54301a 100%);
-}
 #main-menu button
 {
-	margin-bottom: 20dp;
+	margin-bottom: 18dp;
 }
 #main-menu .hints
 {
 	position: absolute;
 	right: 36dp;
 	bottom: 28dp;
-	padding: 8dp 18dp;
-	border: 2dp #a87b45;
-	border-radius: 12dp;
-	background-color: #f7e7c1e8;
+	padding: 9dp 20dp;
+	border: 1.5dp #c9fff470;
+	border-radius: 21dp;
+	background-color: #0c4a5270;
+	backdrop-filter: blur(8dp);
+	color: #fff3d9;
 }
 
 
-/* ---------- Pause menu: a board with a page in the middle of the dimmed scene ---------- */
+/* ---------- Pause menu: a panel in the middle of the dimmed scene ---------- */
 
 #pause-menu, #settings
 {
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	background-color: #2a123680;
+	background-color: #1a0a0458;
 }
 .dialog
 {
 	position: relative;
 	width: 420dp;
-	padding: 16dp;
-}
-.dialog .page
-{
-	padding: 44dp 36dp 22dp;
+	padding: 60dp 0 24dp;
 	text-align: center;
 }
 .dialog button
 {
-	margin-left: 15dp;
+	margin-left: 50dp;
 }
 .dialog .hints
 {
-	margin-top: 22dp;
+	position: relative;
+	margin-top: 24dp;
 }
 
 
-/* ---------- Settings menu: a scrollable page with the settings on a board ---------- */
+/* ---------- Settings menu: a panel with a scrollable list of settings ---------- */
 
 .panel
 {
@@ -290,15 +276,17 @@ button:focus .paw
 	width: 700dp;
 	height: 610dp;
 	margin-top: 32dp;
+	/* Smaller than on the other panels: RmlUi cuts off a shadow that is larger than the window, together with the border */
+	box-shadow: 0dp 6dp 20dp #1a0a0490, 0dp 1.5dp 0dp #fff6d8a0 inset;
 }
 .panel-content
 {
 	position: absolute;
-	top: 28dp; /* below the ribbon, which would hide the settings scrolled under it */
+	top: 34dp; /* below the title, which would hide the settings scrolled under it */
 	bottom: 78dp;
-	left: 16dp;
-	right: 16dp;
-	padding: 4dp 22dp 16dp;
+	left: 10dp;
+	right: 10dp;
+	padding: 0 24dp 12dp;
 	overflow: hidden auto;
 }
 .panel-footer
@@ -309,41 +297,34 @@ button:focus .paw
 	right: 0;
 	box-sizing: border-box;
 	height: 78dp;
-	padding: 0 26dp;
+	padding: 0 32dp;
+	border-top: 1dp #ffe3a040;
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
 }
-.panel-footer .hints
-{
-	color: #ffeecb;
-}
 .panel-footer button
 {
-	width: 200dp;
+	width: 210dp;
 	height: 48dp;
 	margin: 0;
-	decorator: linear-gradient(to bottom, #c98a4b 0%, #a4672f 50%, #82491f 100%);
-	line-height: 42dp;
+	line-height: 47dp;
 	font-size: 21dp;
-}
-.panel-footer button:focus
-{
-	decorator: linear-gradient(to bottom, #ffe58c 0%, #ffc02e 45%, #ee8b1c 100%);
 }
 .panel-footer .paw
 {
-	top: 4dp;
+	top: 6dp;
+	left: 24dp;
 }
 
 h2
 {
 	margin: 20dp 10dp 6dp;
 	padding-bottom: 3dp;
-	border-bottom: 2dp #c79a5c;
+	border-bottom: 1dp #ffe3a050;
 	font-size: 21dp;
 	letter-spacing: 1dp;
-	color: #64308a;
+	color: #ffcf5c;
 }
 .row
 {
@@ -356,16 +337,21 @@ h2
 }
 .row:hover
 {
-	background-color: #e6cd9680;
+	background-color: #ffe9a81c;
 }
-/* The row of the focused setting (the focus also applies to the parents of an element) */
+/* The focused setting also gets the paw print (the focus applies to the parents of an element as well) */
 .row:focus
 {
-	background-color: #ffc63d90;
+	decorator: radial-gradient(ellipse 6.8dp 5.3dp at 21.9dp 25.5dp, #ffd257 88%, #ffd25700 100%), radial-gradient(ellipse 2.7dp 3.3dp at 13.2dp 19.4dp, #ffd257 82%, #ffd25700 100%), radial-gradient(ellipse 2.7dp 3.6dp at 18.5dp 14.1dp, #ffd257 82%, #ffd25700 100%), radial-gradient(ellipse 2.7dp 3.6dp at 25.3dp 14.1dp, #ffd257 82%, #ffd25700 100%), radial-gradient(ellipse 2.7dp 3.3dp at 30.7dp 19.4dp, #ffd257 82%, #ffd25700 100%),
+		linear-gradient(to right, #ffb93c70 0%, #ffb93c20 100%);
+}
+.row:focus .label
+{
+	padding-left: 34dp;
 }
 .row.disabled .label, .hint, .value
 {
-	color: #76512f;
+	color: #ecc994;
 }
 /* data-visible would only hide an element, but keep its space in the layout */
 .hidden
@@ -383,22 +369,23 @@ input.checkbox
 	box-sizing: border-box;
 	width: 54dp;
 	height: 30dp;
-	border: 3dp #4a2a14;
+	border: 1.5dp #ffe3a080;
 	border-radius: 15dp;
-	background-color: #b99a68;
-	decorator: radial-gradient(circle 10dp at 12dp 12dp, #fff6dd 84%, #fff6dd00 100%);
+	background-color: #1f0d0490;
+	decorator: radial-gradient(circle 10dp at 14dp 13.5dp, #d9b98c 84%, #d9b98c00 100%);
 	tab-index: auto;
 	nav: vertical;
 	cursor: pointer;
 }
 input.checkbox:checked
 {
-	background-color: #6fae3a;
-	decorator: radial-gradient(circle 10dp at 36dp 12dp, #ffffff 84%, #ffffff00 100%);
+	border-color: #c9fff4;
+	background-color: #2fb5a8e0;
+	decorator: radial-gradient(circle 10dp at 37dp 13.5dp, #ffffff 84%, #ffffff00 100%);
 }
 input.checkbox:focus
 {
-	box-shadow: 0dp 0dp 0dp 3dp #e8801e;
+	box-shadow: 0dp 0dp 0dp 2.5dp #ffc63d;
 }
 input.checkbox:disabled
 {
@@ -428,18 +415,18 @@ select selectvalue
 	width: auto;
 	height: 34dp;
 	padding: 0 36dp 0 12dp;
-	border: 3dp #76512f;
-	border-radius: 9dp;
-	background-color: #fff6dd;
-	line-height: 28dp;
+	border: 1.5dp #ffe3a080;
+	border-radius: 11dp;
+	background-color: #1f0d0490;
+	line-height: 31dp;
 }
 select:hover selectvalue
 {
-	border-color: #4a2a14;
+	border-color: #ffe9a8;
 }
 select:focus selectvalue
 {
-	border-color: #e8801e;
+	border-color: #ffc63d;
 }
 select selectarrow
 {
@@ -448,39 +435,37 @@ select selectarrow
 	height: 0;
 	margin: 13dp 14dp 0 0;
 	border-width: 9dp 7dp 0 7dp;
-	border-color: #76512f #76512f00 #76512f00 #76512f00;
+	border-color: #ffcf5c #ffcf5c00 #ffcf5c00 #ffcf5c00;
 }
 select selectbox
 {
 	margin-top: 4dp;
 	padding: 5dp 0;
-	border: 3dp #76512f;
-	border-radius: 9dp;
-	background-color: #fff6dd;
-	box-shadow: 0dp 5dp 0dp #2a123660;
+	border: 1.5dp #ffe3a0a0;
+	border-radius: 11dp;
+	background-color: #40200cf5;
+	box-shadow: 0dp 8dp 24dp #1a0a04a0;
 	max-height: 260dp;
 }
 select selectbox option
 {
 	padding: 6dp 12dp;
-	color: #4a2a14;
+	color: #fff3d9;
 }
 select selectbox option:hover
 {
-	background-color: #e6cd96;
+	background-color: #ffe9a830;
 }
 select selectbox option:checked
 {
-	background-color: #ffc63d;
+	background-color: #ffb93c80;
 }
 
 /* Apply button of the display settings */
 input.button
 {
-	padding: 5dp 20dp 6dp;
-	border: 3dp #35591a;
-	border-radius: 10dp;
-	decorator: linear-gradient(to bottom, #8fcb52 0%, #5b9a2b 100%);
+	padding: 6dp 26dp 7dp;
+	decorator: crystal(#62e6d6f0 #17868af0 #eafffa 14dp 2dp);
 	font-size: 17dp;
 	color: #ffffff;
 	tab-index: auto;
@@ -489,36 +474,34 @@ input.button
 }
 input.button:focus
 {
-	border-color: #e8801e;
+	decorator: crystal(#ffe07af2 #f59a22f2 #fffdf0 14dp 2dp);
 }
 input.button:disabled
 {
-	border-color: #b99a68;
-	background-color: #dcc592;
-	decorator: none;
-	color: #8f6f45;
+	decorator: crystal(#ffe9a818 #ffe9a810 #ffe9a850 14dp 2dp);
+	color: #ecc99490;
 	cursor: arrow;
 }
 
 scrollbarvertical
 {
-	width: 12dp;
-	margin: 12dp 6dp;
+	width: 8dp;
+	margin: 8dp 4dp;
 }
 scrollbarvertical slidertrack
 {
-	border-radius: 6dp;
-	background-color: #d9bd84;
+	border-radius: 4dp;
+	background-color: #ffe9a81c;
 }
 scrollbarvertical sliderbar
 {
 	min-height: 40dp;
-	border-radius: 6dp;
-	background-color: #8a5428;
+	border-radius: 4dp;
+	background-color: #ffc63da0;
 }
 scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active
 {
-	background-color: #e8801e;
+	background-color: #ffd257;
 }
 scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc
 {
@@ -531,7 +514,7 @@ scrollbarhorizontal
 }
 
 
-/* ---------- Help: a small page next to the game (F1), the player goes on playing ---------- */
+/* ---------- Help: a small panel next to the game (F1), the player goes on playing ---------- */
 
 #help
 {
@@ -542,12 +525,10 @@ scrollbarhorizontal
 	position: absolute;
 	top: 96dp;
 	left: 24dp;
-	width: 250dp;
-	padding: 8dp;
-}
-#help .page
-{
-	padding: 0 6dp 12dp;
+	width: 262dp;
+	padding: 2dp 6dp 16dp;
+	border-radius: 20dp;
+	background-color: #2b120680; /* the game behind it is not dimmed */
 }
 #help h2
 {
@@ -564,7 +545,7 @@ scrollbarhorizontal
 #help .keys
 {
 	font-size: 14dp;
-	color: #76512f;
+	color: #ecc994;
 }
 
 
@@ -574,10 +555,10 @@ scrollbarhorizontal
  * is a height of 720 pixels).
  */
 button { font-effect: outline(2px #3d1a0a); }
-button:focus { font-effect: outline(2px #6d2f0a), outline(1px #ffffff); }
-.ribbon h1 { font-effect: outline(3px #2a1236), outline(1px #ffc63d); }
+button:focus { font-effect: outline(2px #7a3206), outline(1px #ffffff); }
+.plate h1 { font-effect: outline(3px #0a3a42), outline(1px #ffc63d); }
 #main-menu .tagline { font-effect: outline(2px #2a1236); }
-input.button { font-effect: outline(1px #35591a); }
+input.button { font-effect: outline(1px #0a3a42); }
 @media (min-resolution: 0.8x)
 {
 	button { font-effect: outline(2px #3d1a0a), outline(1px #ffeecb); }
@@ -585,17 +566,17 @@ input.button { font-effect: outline(1px #35591a); }
 @media (min-resolution: 1.4x)
 {
 	button { font-effect: outline(3px #3d1a0a), outline(1px #ffeecb); }
-	button:focus { font-effect: outline(3px #6d2f0a), outline(1px #ffffff); }
-	.ribbon h1 { font-effect: outline(4px #2a1236), outline(2px #ffc63d); }
+	button:focus { font-effect: outline(3px #7a3206), outline(1px #ffffff); }
+	.plate h1 { font-effect: outline(4px #0a3a42), outline(2px #ffc63d); }
 	#main-menu .tagline { font-effect: outline(3px #2a1236); }
-	input.button { font-effect: outline(2px #35591a); }
+	input.button { font-effect: outline(2px #0a3a42); }
 }
 @media (min-resolution: 2.4x)
 {
 	button { font-effect: outline(7px #3d1a0a), outline(2px #ffeecb); }
-	button:focus { font-effect: outline(7px #6d2f0a), outline(2px #ffffff); }
-	.ribbon h1 { font-effect: outline(9px #2a1236), outline(3px #ffc63d); }
+	button:focus { font-effect: outline(7px #7a3206), outline(2px #ffffff); }
+	.plate h1 { font-effect: outline(9px #0a3a42), outline(3px #ffc63d); }
 	#main-menu .tagline { font-effect: outline(5px #2a1236); }
-	input.button { font-effect: outline(3px #35591a); }
+	input.button { font-effect: outline(3px #0a3a42); }
 }
 input.button:disabled { font-effect: none; }

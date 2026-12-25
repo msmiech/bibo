@@ -353,6 +353,10 @@ add_library(bibo_core STATIC
 	BIBO/Scene/ViewFrustum.hpp
 	BIBO/Scene/Wildlife.cpp
 	BIBO/Scene/Wildlife.hpp
+	BIBO/UI/Crystal.cpp
+	BIBO/UI/Crystal.hpp
+	BIBO/UI/CrystalDecorators.cpp
+	BIBO/UI/CrystalDecorators.hpp
 	BIBO/UI/Hud.cpp
 	BIBO/UI/Hud.hpp
 	BIBO/UI/Menu.cpp

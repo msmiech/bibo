@@ -8,17 +8,15 @@
 #include "Audio/Music.hpp"
 #include "Audio/SoundEffects.hpp"
 
-using bibo::audio::ComposeIslandTune;
-using bibo::audio::IslandTuneMelodies;
 using bibo::audio::kSoundEffectCount;
 using bibo::audio::NoteFrequency;
+using bibo::audio::ParseChords;
 using bibo::audio::ParseMelody;
 using bibo::audio::SoundEffect;
 using bibo::audio::VariantPicker;
 
+using bibo::audio::Chord;
 using bibo::audio::Note;
-using bibo::audio::Song;
-using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
 
 TEST_CASE("Melodies are read note by note with their bars", "[audio]") {
@@ -55,57 +53,27 @@ TEST_CASE("Notes have the frequencies of equal temperament", "[audio]") {
   CHECK_THAT(NoteFrequency(60.0f), WithinRel(261.626f, 1e-4f));
 }
 
-TEST_CASE("The melodies of the music are 8 bars each", "[audio]") {
-  for (const std::string& text : IslandTuneMelodies()) {
-    std::string error;
-    std::vector<Note> notes = ParseMelody(text, 0.0f, error);
-    CAPTURE(text, error);
-    REQUIRE_FALSE(notes.empty());
-    const Note& last = notes.back();
-    CHECK(last.start + last.length <= 32.0f);
-    CHECK(std::count(text.begin(), text.end(), '|') == 7);
+TEST_CASE("Chords are read bar by bar", "[audio]") {
+  std::string error;
+  std::vector<Chord> chords = ParseChords("F Bbmaj7 Gm/C7", error);
+  CAPTURE(error);
+  REQUIRE(chords.size() == 6);  // two per bar
+  CHECK(chords[0].root == 5);
+  CHECK(chords[0].tones == std::vector<int>{0, 4, 7});
+  CHECK(chords[1].root == 5);
+  CHECK(chords[2].root == 10);
+  CHECK(chords[2].tones == std::vector<int>{0, 4, 7, 11});
+  CHECK(chords[4].root == 7);
+  CHECK(chords[5].root == 0);
+  // C7: C E G B flat, in every octave
+  for (int pitch : {48, 64, 79, 58}) {
+    CHECK(chords[5].Contains(pitch));
   }
-}
+  CHECK_FALSE(chords[5].Contains(65));
 
-TEST_CASE(
-    "The music is a loop of 32 bars that is loud, but not too loud, and has no "
-    "click where it starts again",
-    "[audio]") {
-  const int sample_rate = 8000;  // enough for the test, the game uses 44100
-  Song song = ComposeIslandTune(sample_rate);
-  REQUIRE(song.bars == 32);
-  REQUIRE(song.samples.size() == 2 * song.Frames());
-  CHECK_THAT(song.Seconds(),
-             WithinAbs(32.0f * 4.0f * 60.0f / song.beats_per_minute, 1e-3f));
-
-  float peak = 0.0f, sum = 0.0f, largest_step = 0.0f;
-  for (std::size_t i = 0; i < song.samples.size(); ++i) {
-    float sample = song.samples[i];
-    REQUIRE(std::isfinite(sample));
-    peak = std::max(peak, std::abs(sample));
-    sum += sample * sample;
-    if (i >= 2) {
-      largest_step =
-          std::max(largest_step, std::abs(sample - song.samples[i - 2]));
-    }
-  }
-  float rms = std::sqrt(sum / static_cast<float>(song.samples.size()));
-  CAPTURE(peak, rms);
-  CHECK(peak <= 0.9f);
-  CHECK(peak > 0.8f);
-  CHECK(rms > 0.08f);  // music, not silence
-  // From the end to the beginning it goes on like from one sample to the next
-  for (std::size_t channel = 0; channel < 2; ++channel) {
-    float wrap = std::abs(song.samples[channel] -
-                          song.samples[song.samples.size() - 2 + channel]);
-    CAPTURE(channel, wrap, largest_step);
-    CHECK(wrap <= largest_step);
-  }
-
-  SECTION("It is the same every time") {
-    Song again = ComposeIslandTune(sample_rate);
-    CHECK(again.samples == song.samples);
-  }
+  CHECK(ParseChords("F H C7", error).empty());
+  CHECK(error.find("\"H\"") != std::string::npos);
+  CHECK(ParseChords("F Csus C7", error).empty());
 }
 
 TEST_CASE(

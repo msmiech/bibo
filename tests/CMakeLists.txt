@@ -30,7 +30,10 @@ add_executable(bibo_tests
 	unit/HudTest.cpp
 	unit/InputTest.cpp
 	unit/MathTest.cpp
+	unit/MusicDirectorTest.cpp
+	unit/MusicMixTest.cpp
 	unit/MusicTest.cpp
+	unit/MusicTracksTest.cpp
 	unit/OpenSeaTest.cpp
 	unit/PhysicsWorldTest.cpp
 	unit/QuestTest.cpp

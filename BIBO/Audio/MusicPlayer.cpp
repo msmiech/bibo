@@ -10,33 +10,26 @@
 #include <thread>
 #include <vector>
 
-#include "Music.hpp"
+#include "MusicMix.hpp"
 
 namespace bibo::audio {
 
 namespace {
 const ma_uint32 kSampleRate = 44100;
-// Fading in and out (seconds from silence to full volume)
-const float kFadeTime = 0.6f;
-// Volume of the music and of the sound effects
-const float kMusicVolume = 0.55f, kEffectsVolume = 0.8f;
+// Volume of the sound effects
+const float kEffectsVolume = 0.8f;
 // At most this many sounds play at the same time (the oldest one stops)
 const std::size_t kMaxVoices = 16;
 }  // namespace
 
 struct MusicPlayer::Impl {
+  explicit Impl(bool music_enabled)
+      : music(static_cast<int>(kSampleRate), music_enabled) {}
+
   ma_device device;
   bool has_device = false;
   std::thread composer;
-  // Written by the composer before ready is set, then only read by the audio
-  // thread
-  std::vector<float> samples;
-  std::size_t frames = 0;
-  std::atomic<bool> ready{false};
-  std::atomic<bool> enabled{true};
-  // Audio thread only
-  std::size_t position = 0;
-  float gain = 0.0f;
+  MusicMix music;
 
   // Sound effects: synthesized by the composer before effects_ready is set, per
   // effect and variant (mono)
@@ -54,23 +47,13 @@ struct MusicPlayer::Impl {
   // Audio thread only
   std::vector<Voice> voices;
 
-  // Called by miniaudio on its audio thread: the next frames of the loop and
-  // the sounds (the output is silent before)
+  // Called by miniaudio on its audio thread: the next frames of the music and
+  // the sounds
   static void Fill(ma_device* device, void* output, const void*,
                    ma_uint32 frame_count) {
     Impl& self = *static_cast<Impl*>(device->pUserData);
     float* out = static_cast<float*>(output);
-    if (self.ready.load(std::memory_order_acquire) && self.frames > 0) {
-      float target =
-          self.enabled.load(std::memory_order_relaxed) ? kMusicVolume : 0.0f;
-      float step = 1.0f / (kFadeTime * static_cast<float>(device->sampleRate));
-      for (ma_uint32 i = 0; i < frame_count; ++i) {
-        self.gain += std::clamp(target - self.gain, -step, step);
-        out[2 * i] = self.samples[2 * self.position] * self.gain;
-        out[2 * i + 1] = self.samples[2 * self.position + 1] * self.gain;
-        self.position = (self.position + 1) % self.frames;
-      }
-    }
+    self.music.Mix(out, frame_count);
     if (!self.effects_ready.load(std::memory_order_acquire)) {
       return;
     }
@@ -105,7 +88,8 @@ struct MusicPlayer::Impl {
   }
 };
 
-MusicPlayer::MusicPlayer() : impl_(std::make_unique<Impl>()) {
+MusicPlayer::MusicPlayer(bool music_enabled)
+    : impl_(std::make_unique<Impl>(music_enabled)) {
   impl_->pending.reserve(kMaxVoices);
   impl_->voices.reserve(kMaxVoices);
   ma_device_config config = ma_device_config_init(ma_device_type_playback);
@@ -141,14 +125,12 @@ MusicPlayer::MusicPlayer() : impl_(std::make_unique<Impl>()) {
       }
     }
     player->effects_ready.store(true, std::memory_order_release);
-    Song song = ComposeIslandTune(static_cast<int>(kSampleRate));
-    player->frames = song.Frames();
-    player->samples = std::move(song.samples);
-    player->ready.store(true, std::memory_order_release);
+    player->music.RunComposer();
   });
 }
 
 MusicPlayer::~MusicPlayer() {
+  impl_->music.Stop();
   if (impl_->composer.joinable()) {
     impl_->composer.join();
   }
@@ -157,8 +139,11 @@ MusicPlayer::~MusicPlayer() {
   }
 }
 
-void MusicPlayer::SetEnabled(bool enabled) {
-  impl_->enabled.store(enabled, std::memory_order_relaxed);
+void MusicPlayer::SetEnabled(bool enabled) { impl_->music.SetEnabled(enabled); }
+
+void MusicPlayer::SetMusic(Track track, float level) {
+  impl_->music.SetTrack(track);
+  impl_->music.SetLevel(level);
 }
 
 void MusicPlayer::Play(SoundEffect effect, int variant, float volume) {

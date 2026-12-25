@@ -973,7 +973,7 @@ void Landmarks::FindPaths(const WorldGenerator& world) {
     path.point_of_interest = static_cast<int>(stops[part + 1] - points_.data());
     path.from_track = false;
     path.dawn_trail = true;
-    path.points = {glm::vec3(from.x, 0.0f, from.y)};
+    path.points.emplace_back(from.x, 0.0f, from.y);
     lay(cells, path, to);
   }
 }

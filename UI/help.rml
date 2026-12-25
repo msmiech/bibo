@@ -5,8 +5,8 @@
 </head>
 <!-- The controls next to the game (F1). data-model: help are the lines of GetHelp() in BIBO/UI/Menu.cpp -->
 <body id="help" data-model="menu">
-	<div class="card wood">
-		<div class="page">
+	<div class="card glass">
+		<div>
 			<h2>Controls</h2>
 			<div class="line" data-for="line : help">
 				<div class="action">{{ line.action }}</div>

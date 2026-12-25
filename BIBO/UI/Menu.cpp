@@ -1,15 +1,18 @@
 #include "Menu.hpp"
 
+#include <GL/glew.h>
 #include <RmlUi/Core.h>
 #include <RmlUi_Platform_GLFW.h>
 #include <RmlUi_Renderer_GL3.h>
 
 #include <algorithm>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "../Util/Display.hpp"
+#include "CrystalDecorators.hpp"
 
 namespace bibo::ui {
 
@@ -97,6 +100,7 @@ struct Menu::Impl : public Rml::EventListener {
   void UpdateDisplayChanged();
   void ApplyDisplay();
   void Resize(int width, int height);
+  void CopyFrameBehindMenus();
   // Mouse move listener of the documents
   void ProcessEvent(Rml::Event& event) override;
 
@@ -109,6 +113,9 @@ struct Menu::Impl : public Rml::EventListener {
 
   ConsoleSystemInterface system_interface;
   RenderInterface_GL3 render_interface;
+  // The decorators crystal() and honeycomb() of the style sheets
+  std::optional<CrystalInstancer> crystal_instancer;
+  std::optional<HoneycombInstancer> honeycomb_instancer;
   Rml::Context* context = nullptr;
   Rml::DataModelHandle model;
   // GLFW only passes the modifier keys to the key and mouse button callbacks
@@ -154,6 +161,10 @@ Menu::Impl::Impl(GLFWwindow* window, Settings& settings,
   Rml::SetSystemInterface(&system_interface);
   Rml::SetRenderInterface(&render_interface);
   Rml::Initialise();
+  Rml::Factory::RegisterDecoratorInstancer("crystal",
+                                           &crystal_instancer.emplace());
+  Rml::Factory::RegisterDecoratorInstancer("honeycomb",
+                                           &honeycomb_instancer.emplace());
 
   // Fallback face: also used for characters that are missing in other fonts
   Rml::LoadFontFace("Font/DejaVuSans.ttf", true);
@@ -565,12 +576,31 @@ void Menu::Update() {
   menu.context->Update();
 }
 
+/**
+ * Copies the frame of the game to the image that RmlUi draws the menus on
+ * (bound by BeginFrame), otherwise the glass (backdrop-filter) would only see
+ * the menus themselves behind it
+ */
+void Menu::Impl::CopyFrameBehindMenus() {
+  const Rml::Vector2i size = context->GetDimensions();
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+  glBlitFramebuffer(0, 0, size.x, size.y, 0, 0, size.x, size.y,
+                    GL_COLOR_BUFFER_BIT, GL_NEAREST);
+  // RmlUi blends its image over the frame: it must cover it completely, but
+  // the frame has any alpha
+  const GLfloat opaque[] = {0.0f, 0.0f, 0.0f, 1.0f};
+  glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+  glClearBufferfv(GL_COLOR, 0, opaque);
+  glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+}
+
 void Menu::Render() {
   if (!impl_->context ||
       (!impl_->visible_menu && !impl_->hud.visible && !impl_->help_visible)) {
     return;
   }
   impl_->render_interface.BeginFrame();
+  impl_->CopyFrameBehindMenus();
   impl_->context->Render();
   impl_->render_interface.EndFrame();
 }

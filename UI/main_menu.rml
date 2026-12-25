@@ -6,6 +6,7 @@
 <!-- data-model: variables and events (data-event-click) of the game, see BIBO/UI/Menu.cpp -->
 <body id="main-menu" data-model="menu">
 	<div class="side">
+		<div class="comb"/>
 		<!-- The upper color of the letters fades into the lower one (the second copy of the text) -->
 		<div class="title">
 			<div class="line first"><div class="letters">Bear-In</div><div class="letters shade">Bear-In</div></div>
@@ -13,9 +14,7 @@
 		</div>
 		<p class="tagline">A little bear, a big island and new friends who could use a helping paw.</p>
 
-		<!-- The boards of a signpost -->
-		<div class="signpost">
-			<div class="post"/>
+		<div>
 			<button autofocus data-event-click="start"><span class="paw"/>Start</button>
 			<button data-event-click="settings"><span class="paw"/>Settings</button>
 			<button data-event-click="quit"><span class="paw"/>Quit</button>

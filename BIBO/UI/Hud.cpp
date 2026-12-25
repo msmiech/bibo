@@ -5,6 +5,9 @@
 #include <limits>
 
 #include "../Scene/Dialog.hpp"
+#include "../Scene/Honeycombs.hpp"
+#include "../Scene/Notices.hpp"
+#include "../Scene/OpenSea.hpp"
 #include "../Scene/RaceQuest.hpp"
 #include "../Scene/SalmonQuest.hpp"
 #include "../Scene/StonesQuest.hpp"
@@ -106,6 +109,44 @@ void ShowResult(Hud& hud, const StonesQuest& stones) {
               false);
   }
 }
+
+const char* NoticeKind(scene::Notice::Kind kind) {
+  switch (kind) {
+    case scene::Notice::Kind::kHoney:
+      return "honey";
+    case scene::Notice::Kind::kAchievement:
+      return "achievement";
+    case scene::Notice::Kind::kLetter:
+      return "letter";
+    case scene::Notice::Kind::kInfo:
+      break;
+  }
+  return "info";
+}
+
+/**
+ * What the bear collected and the card that tells about it
+ */
+void ShowFindings(Hud& hud, const HudSource& source) {
+  if (source.honeycombs && source.honeycombs->GetCollectedCount() > 0) {
+    const scene::Honeycombs& honeycombs = *source.honeycombs;
+    hud.honey = to_string(honeycombs.GetCollectedCount()) + "/" +
+                to_string(honeycombs.GetCount());
+    if (const scene::Honeycombs::Perk* perk = honeycombs.GetNextPerk()) {
+      hud.honey_next = string(perk->title) + " at " + to_string(perk->needed);
+    }
+  }
+  if (source.sea && source.sea->GetLettersFound() > 0) {
+    hud.letters = to_string(source.sea->GetLettersFound()) + "/" +
+                  to_string(source.sea->GetLetterCount());
+  }
+  if (source.notice) {
+    hud.notice_kind = NoticeKind(source.notice->kind);
+    hud.notice_title = source.notice->title;
+    hud.notice_text = source.notice->text;
+  }
+  hud.pop = source.pop;
+}
 }  // namespace
 
 string DescribeWay(glm::vec3 way, glm::vec3 camera_forward) {
@@ -134,10 +175,20 @@ Hud BuildHud(const HudSource& source) {
     hud.prompt_key = source.gamepad ? "X" : "E";
   }
   hud.objective = source.stones.GetObjective();
+  const bool by_chance = hud.objective.empty() && !source.goal.empty();
+  if (by_chance) {
+    hud.objective = source.goal;
+  }
   if (!hud.objective.empty()) {
     hud.objective_detail =
         DescribeWay(source.way_to_goal, source.camera_forward);
+    if (by_chance && source.goal_time > 0.0f) {
+      hud.objective_detail +=
+          (hud.objective_detail.empty() ? "" : "   ") +
+          to_string(static_cast<int>(std::ceil(source.goal_time))) + " s";
+    }
   }
+  ShowFindings(hud, source);
 
   const scene::Dialog& dialog = source.dialog;
   if (dialog.IsOpen()) {

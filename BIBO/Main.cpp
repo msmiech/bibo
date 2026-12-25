@@ -2,9 +2,11 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <variant>
@@ -24,6 +26,7 @@
 #include "Util/FramePacer.hpp"
 #include "Util/FrameRecorder.hpp"
 #include "Util/Input.hpp"
+#include "Util/SaveFile.hpp"
 #include "Util/Settings.hpp"
 
 namespace audio = bibo::audio;
@@ -39,9 +42,12 @@ using bibo::FramePacer;
 using bibo::FrameRecorder;
 using bibo::kFullscreen;
 using bibo::kWindowed;
+using bibo::SaveFile;
 using bibo::Settings;
 using bibo::Shader;
+using bibo::scene::Adventure;
 using bibo::scene::AnimalEvent;
+using bibo::scene::Happening;
 using bibo::scene::RaceQuest;
 using bibo::scene::SalmonQuest;
 using bibo::scene::Scene;
@@ -70,6 +76,7 @@ void TextRendering();
 void Cleanup();
 void Draw();
 void Update(float time_delta);
+void UpdateMainMenuScene(float time_delta);
 void GameLoop();
 void PlayDemoFrame(int frame);
 void ShowMessage(const string& text, float seconds = 3.0f);
@@ -81,6 +88,8 @@ void ResumeGame();
 void RestartGame();
 void PlaySounds(const vector<SceneEvent>& events);
 void UpdateMusic();
+void LoadProgress();
+void SaveProgress();
 void UpdateHud();
 void OnMenuAction(ui::MenuAction action);
 void KeyCallback(GLFWwindow* window, int key, int scancode, int action,
@@ -94,6 +103,8 @@ void HandleGamepad();
 // vars
 // in the working directory, like the assets
 const char* const kSettingsFile = "settings.cfg";
+// What the bear found and achieved, deleting it starts all over
+const char* const kProgressFile = "progress.cfg";
 Settings settings;
 unsigned int window_width = 800;  // Size of the framebuffer in pixels
 unsigned int window_height = 600;
@@ -131,6 +142,9 @@ audio::MusicDirector music_director;
 audio::VariantPicker beaver_voice(audio::SoundEffect::kBeaver);
 audio::VariantPicker bear_voice(audio::SoundEffect::kBear);  // Mishka
 audio::VariantPicker raccoon_voice(audio::SoundEffect::kRaccoon);
+audio::VariantPicker dolphin_voice(audio::SoundEffect::kDolphin);
+audio::VariantPicker step_sound(audio::SoundEffect::kStep);
+audio::VariantPicker stroke_sound(audio::SoundEffect::kStroke);
 // Shadow maps, HDR image, bloom, sun shafts, auto exposure, color grading
 unique_ptr<render::Renderer> renderer;
 
@@ -143,10 +157,13 @@ __declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;  // NOLINT
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;    // NOLINT
 }
 #endif
-// The help, the frame time and the messages
+// The debug information and the messages
 unique_ptr<render::TextRenderer> text_renderer;
 // What the quests show in this frame
 ui::Hud hud;
+// The camera swings slowly around the bear behind the main menu
+float main_menu_time = 0;
+bool recenter_camera = false;  // back behind the bear when the game starts
 string last_message = "";
 float message_time_left = 0;
 
@@ -182,9 +199,6 @@ int main(int argc, char** argv) {
   if (!demo_path.empty() || recording) {
     fixed_time_step = 1.0f / fps;
     use_saved_settings = false;
-    // It would show the fixed time step instead of the time it takes to draw a
-    // frame
-    settings.show_frame_time = false;
   }
   if (!demo_path.empty()) {
     demo_script = make_unique<DemoScript>();
@@ -379,9 +393,9 @@ void Init(GLFWwindow* window) {
   game_scene =
       make_unique<Scene>(window, main_shader.get(), physics_world.get());
   game_scene->SetViewportSize(window_width, window_height);
-  // The scene stands still behind the main menu. Simulating the first second
-  // (without input) lets the bear land on the ground and the camera follow it,
-  // as at the start of the game.
+  LoadProgress();
+  // Simulating the first second (without input) lets the bear land on the
+  // ground and the camera follow it before the main menu shows them
   for (int i = 0; i < 60; ++i) {
     game_scene->Update(1.0f / 60.0f);
   }
@@ -418,6 +432,8 @@ void ApplyGraphicsSettings() {
 void OnMenuAction(ui::MenuAction action) {
   switch (action) {
     case ui::MenuAction::kStart:
+      recenter_camera = true;
+      [[fallthrough]];
     case ui::MenuAction::kResume:
       ResumeGame();
       break;
@@ -428,9 +444,11 @@ void OnMenuAction(ui::MenuAction action) {
       RestartGame();
       break;
     case ui::MenuAction::kMainMenu:
+      SaveProgress();
       // Start in the main menu begins a new run
       game_scene->Restart();
       game_state = kMainMenu;
+      main_menu_time = 0;
       menu->ShowMainMenu();
       break;
     case ui::MenuAction::kGraphicsChanged:
@@ -601,8 +619,11 @@ void GameLoop() {
 
     message_time_left = std::max(0.0f, message_time_left - time_delta);
 
-    // Do game logic here, the game stands still while a menu is open
-    if (game_state == kPlaying) {
+    // Do game logic here, the game stands still while it is paused
+    if (game_state == kMainMenu) {
+      main_shader->Enable();
+      UpdateMainMenuScene(std::min(time_delta, kMaxTimeStep));
+    } else if (game_state == kPlaying) {
       main_shader->Enable();
       Update(std::min(time_delta, kMaxTimeStep));
       vector<SceneEvent> events = game_scene->TakeEvents();
@@ -624,6 +645,9 @@ void GameLoop() {
         }
       }
       PlaySounds(events);
+      if (game_scene->GetAdventure().TakeUnsaved()) {
+        SaveProgress();
+      }
     }
     UpdateMusic();
     UpdateHud();
@@ -647,6 +671,7 @@ void GameLoop() {
     glfwSwapBuffers(window);
   }
 
+  SaveProgress();
   // The window was closed: saves the settings if their menu was still open
   menu->Hide();
   menu->Update();
@@ -674,9 +699,29 @@ void PlayDemoFrame(int frame) {
 
 void Update(float time_delta) {
   // WASD moves the free camera (L) instead of the bear
-  game_scene->Update(time_delta,
-                     controls->ReadPlayerInput(time_delta, settings,
-                                               !game_scene->IsCameraLocked()));
+  input::PlayerInput player = controls->ReadPlayerInput(
+      time_delta, settings, !game_scene->IsCameraLocked());
+  player.recenter = player.recenter || recenter_camera;
+  recenter_camera = false;
+  game_scene->GetAdventure().SetPlaying(true);
+  game_scene->Update(time_delta, player);
+}
+
+/**
+ * The island lives behind the main menu: the bear waits, the animals go on with
+ * what they do and the camera swings slowly to both sides
+ */
+void UpdateMainMenuScene(float time_delta) {
+  const float angle = 0.4f, rate = 0.15f;  // radians, radians per second
+  input::PlayerInput player;
+  float before = std::sin(main_menu_time * rate);
+  main_menu_time += time_delta;
+  player.look.x = angle * (std::sin(main_menu_time * rate) - before);
+  game_scene->GetAdventure().SetPlaying(false);
+  game_scene->LockCamera();  // L and WASD fly the camera only during the game
+  game_scene->Update(time_delta, player);
+  game_scene->LockCamera();
+  game_scene->TakeEvents();  // no messages and sounds before the game starts
 }
 
 // The sound of something that happened on the race
@@ -740,6 +785,69 @@ void PlaySound(StonesQuest::Event event) {
   }
 }
 
+// ... on the adventures of the bear outside of the quests
+void PlaySound(const Happening& happening) {
+  using Type = Happening::Type;
+  using audio::SoundEffect;
+  switch (happening.type) {
+    case Type::kStep:
+      music->Play(SoundEffect::kStep, step_sound.Next(),
+                  0.5f * happening.strength);
+      break;
+    case Type::kJump:
+      music->Play(SoundEffect::kJump, 0, 0.5f);
+      break;
+    case Type::kLanding:
+      music->Play(SoundEffect::kLanding, 0, 0.9f * happening.strength);
+      break;
+    case Type::kStroke:
+      music->Play(SoundEffect::kStroke, stroke_sound.Next(), 0.6f);
+      break;
+    case Type::kKnockedOver:
+      music->Play(SoundEffect::kBonk);
+      break;
+    case Type::kHoneycomb: {
+      // Up the scale with every one in a row, it stays at the top
+      const int last = audio::SoundEffectVariants(SoundEffect::kHoney) - 1;
+      music->Play(SoundEffect::kHoney, std::min(happening.index, last));
+      break;
+    }
+    case Type::kPerk:
+      music->Play(SoundEffect::kPerk);
+      break;
+    case Type::kLetter:
+      music->Play(SoundEffect::kLetter);
+      break;
+    case Type::kChestLocked:
+      music->Play(SoundEffect::kLocked);
+      break;
+    case Type::kChestOpened:
+      music->Play(SoundEffect::kChest);
+      break;
+    case Type::kStarFalls:
+      music->Play(SoundEffect::kStarFalls);
+      break;
+    case Type::kStarLands:
+      music->Play(SoundEffect::kStarLands);
+      break;
+    case Type::kStarFound:
+      music->Play(SoundEffect::kStarFound);
+      break;
+    case Type::kFireflies:
+      music->Play(SoundEffect::kFireflies);
+      break;
+    case Type::kWhale:
+      music->Play(SoundEffect::kWhale);
+      break;
+    case Type::kDolphins:
+      music->Play(SoundEffect::kDolphin, dolphin_voice.Next());
+      break;
+    case Type::kAchievement:
+      music->Play(SoundEffect::kAchievement);
+      break;
+  }
+}
+
 // The sounds of what happened in the scene
 void PlaySounds(const vector<SceneEvent>& events) {
   if (!music) {
@@ -756,6 +864,8 @@ void PlaySounds(const vector<SceneEvent>& events) {
     } else if (const StonesQuest::Event* stones =
                    std::get_if<StonesQuest::Event>(&event)) {
       PlaySound(*stones);
+    } else if (const Happening* happening = std::get_if<Happening>(&event)) {
+      PlaySound(*happening);
     } else if (std::get<AnimalEvent>(event) == AnimalEvent::kSplash) {
       splash = true;
     } else {
@@ -797,12 +907,37 @@ void UpdateMusic() {
 }
 
 /**
+ * The demos and the recordings neither read nor change the progress of the
+ * player
+ */
+void LoadProgress() {
+  SaveFile file;
+  if (use_saved_settings && file.Load(kProgressFile)) {
+    game_scene->GetAdventure().Load(file);
+  }
+}
+
+void SaveProgress() {
+  if (!use_saved_settings) {
+    return;
+  }
+  SaveFile file;
+  game_scene->GetAdventure().Save(file);
+  if (!file.Save(kProgressFile)) {
+    cerr << "WARNING: The progress was not saved to " << kProgressFile << endl;
+  }
+}
+
+/**
  * What the quests show, on the HUD of the menu or (without it) as plain text
  */
 void UpdateHud() {
   const StonesQuest& stones = game_scene->GetStonesQuest();
+  const Adventure& adventure = game_scene->GetAdventure();
+  const std::optional<Adventure::Goal> found = adventure.GetGoal();
   const vec3 goal =
-      stones.GetStage() == StonesQuest::Stage::kReturning
+      found ? found->position
+      : stones.GetStage() == StonesQuest::Stage::kReturning
           ? game_scene->GetActors().GetChonk().GetPosition()
           : game_scene->GetActors().GetStoneCircle().GetPosition();
   hud = ui::BuildHud({.race = game_scene->GetRaceQuest(),
@@ -812,9 +947,18 @@ void UpdateHud() {
                       .prompt = game_scene->GetQuests().GetTalkPrompt(),
                       .way_to_goal = goal - game_scene->GetBear().GetPosition(),
                       .camera_forward = game_scene->GetCamera().GetForward(),
-                      .gamepad = controls->HasGamepad()});
+                      .gamepad = controls->HasGamepad(),
+                      .honeycombs = &adventure.GetHoneycombs(),
+                      .sea = &adventure.GetSea(),
+                      .notice = adventure.GetNotice(),
+                      .pop = adventure.GetPop().time_left > 0.0f
+                                 ? adventure.GetPop().text
+                                 : "",
+                      .goal = found ? found->text : "",
+                      .goal_time = found ? found->time_left : 0.0f});
   hud.visible = game_state != kMainMenu;
   menu->SetHud(hud);
+  menu->SetHelpVisible(settings.show_help && game_state == kPlaying);
 }
 
 /**
@@ -950,29 +1094,31 @@ void DrawPlainHud() {
              0.5f, color);
   }
   DrawText(hud.countdown, vec2(0.5f), 1.5f, color);
+  if (!hud.honey.empty()) {
+    DrawText("Honeycombs: " + hud.honey +
+                 (hud.letters.empty() ? "" : "   Letters: " + hud.letters),
+             vec2(0.1f, 0.15f), 0.4f, color);
+  }
+  if (!hud.notice_title.empty()) {
+    DrawText(hud.notice_title + ": " + hud.notice_text, vec2(0.1f, 0.7f), 0.35f,
+             color);
+  }
 }
 
 void TextRendering() {
   if (game_state == kMainMenu) {
     return;  // the main menu covers the HUD
   }
-  if (settings.show_help) {
-    const char* const help[] = {
-        "WASD or arrow keys / left stick to run",
-        "Mouse / right stick to look around, wheel to zoom",
-        "SPACE / Cross or A to jump (hold to jump higher)",
-        "E / Square or X to talk, R to restart",
-        "Bober the beaver at the start has a race for you!",
-        "Mishka at the largest pool wants you to go fishing",
-        "Chonk the raccoon at the trailhead wonders about the standing stones"};
-    // A line per tenth of the window, below the frame time
-    float y = 0.8f;
-    for (const char* line : help) {
-      DrawText(line, vec2(0.1f, y), 0.6f, vec3(0.5f, 0.8f, 0.2f));
-      y -= 0.1f;
+  if (settings.show_help && !menu->HasHelp()) {
+    float y = 0.75f;  // below the debug information
+    for (const ui::HelpLine& line : ui::GetHelp()) {
+      DrawText(line.keys + (line.gamepad.empty() ? "" : " or " + line.gamepad) +
+                   ": " + line.action,
+               vec2(0.1f, y), 0.5f, vec3(0.95f, 0.85f, 0.4f));
+      y -= 0.06f;
     }
   }
-  if (settings.show_frame_time) {
+  if (settings.show_debug_info) {
     const vec3 color(0.9f, 0.5f, 0.5f);
     DrawText("FPS: " + to_string(1.f / time_delta).substr(0, 4),
              vec2(0.1f, 0.9f), 0.6f, color);
@@ -995,11 +1141,12 @@ void TextRendering() {
     }
     DrawText("Chunks: " + to_string(world.drawn_chunks) + " drawn (LOD " +
                  lods + ")  Plants: " + to_string(world.drawn_instances) +
-                 "  Jobs: " + to_string(world.streaming.pending_jobs) +
-                 "  Animals: " + to_string(animals.drawn) + "/" +
+                 "  Jobs: " + to_string(world.streaming.pending_jobs),
+             vec2(0.1f, 0.855f), 0.4f, color);
+    DrawText("Animals: " + to_string(animals.drawn) + "/" +
                  to_string(animals.animals) + " drawn, " +
                  to_string(animals.moved) + " moved",
-             vec2(0.1f, 0.855f), 0.4f, color);
+             vec2(0.1f, 0.815f), 0.4f, color);
   }
 
   if (!menu->HasHud()) {
@@ -1028,7 +1175,7 @@ void HandleFKey(int key) {
       settings.show_help = !settings.show_help;
       break;
     case GLFW_KEY_F2:
-      Toggle(settings.show_frame_time, "Frame/time display");
+      Toggle(settings.show_debug_info, "Debug information");
       break;
     case GLFW_KEY_F3:
       Toggle(settings.wireframe, "Wireframe mode");

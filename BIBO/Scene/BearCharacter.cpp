@@ -291,7 +291,9 @@ float BearCharacter::Steer(float time_delta, const BearInput& input,
         glm::normalize(glm::rotateY(direction_, yaw_rate_ * time_delta));
     // Slows down while turning around (instead of running sideways)
     float alignment = glm::dot(direction_, wanted);
-    return amount * (swimming_ ? kSwimSpeed : kForwardSpeed) *
+    return amount *
+           (swimming_ ? kSwimSpeed * abilities_.swimming
+                      : kForwardSpeed * abilities_.running) *
            std::clamp(0.35f + 0.65f * alignment, 0.0f, 1.0f);
   }
 
@@ -300,9 +302,11 @@ float BearCharacter::Steer(float time_delta, const BearInput& input,
   float forward = std::clamp(input.forward, -1.0f, 1.0f);
   has_input = forward != 0.0f || input.turn != 0.0f;
   if (swimming_) {
-    return forward * kSwimSpeed * (forward >= 0.0f ? 1.0f : 0.5f);
+    return forward * kSwimSpeed * abilities_.swimming *
+           (forward >= 0.0f ? 1.0f : 0.5f);
   }
-  return forward >= 0.0f ? forward * kForwardSpeed : forward * kBackwardSpeed;
+  return forward * (forward >= 0.0f ? kForwardSpeed * abilities_.running
+                                    : kBackwardSpeed);
 }
 
 void BearCharacter::UpdateControl(float time_delta,
@@ -400,7 +404,8 @@ void BearCharacter::UpdateControl(float time_delta,
                          time_delta;
     }
   } else if (jump_buffer_ > 0.0f && !jumping_ && air_time_ <= kCoyoteTime) {
-    vertical_speed_ = kJumpSpeed;
+    // The height goes with the square of the speed
+    vertical_speed_ = kJumpSpeed * std::sqrt(abilities_.jumping);
     jumping_ = jumped = true;
     jump_buffer_ = 0.0f;
   } else if (controller_->IsOnWalkableGround() && !jumping_) {

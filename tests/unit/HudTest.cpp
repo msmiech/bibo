@@ -1,7 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <utility>
+#include <vector>
 
+#include "Scene/Honeycombs.hpp"
+#include "Scene/Notices.hpp"
+#include "Scene/OpenSea.hpp"
 #include "Scene/RaceQuest.hpp"
 #include "Scene/SalmonQuest.hpp"
 #include "Scene/StonesQuest.hpp"
@@ -266,4 +270,58 @@ TEST_CASE("The arrow points to the goal, seen from the camera", "[hud]") {
   CHECK(DescribeWay(vec3(2.0f, 80.0f, 0.0f), north).empty());
   // The camera looks straight down
   CHECK(DescribeWay(10.0f * north, vec3(0.0f, -1.0f, 0.0f)) == "\u2191  10 m");
+}
+
+TEST_CASE("The HUD shows what the bear found and what comes next", "[hud]") {
+  using bibo::scene::Honeycombs;
+  using bibo::scene::Notice;
+  using bibo::scene::OpenSea;
+  Island island;
+  Honeycombs honeycombs{std::vector<vec3>(Honeycombs::kCount)};
+  OpenSea sea(std::vector<bibo::scene::places::Floe>(OpenSea::kFloeCount),
+              {.surface = [](glm::vec2) { return 0.0f; },
+               .depth = [](glm::vec2) { return 5.0f; }});
+  const Notice notice{Notice::Kind::kAchievement, "Ouch!", "Bump"};
+  bibo::ui::HudSource source{.race = island.race.quest,
+                             .fishing = island.fishing.quest,
+                             .stones = island.stones.quest,
+                             .dialog = island.dialog,
+                             .honeycombs = &honeycombs,
+                             .sea = &sea};
+  CHECK(BuildHud(source) == Hud());  // nothing found, nothing to show
+
+  honeycombs.Load("111");
+  sea.Load("01001", false);
+  source.notice = &notice;
+  source.pop = "Checkpoint 1/8";
+  Hud hud = BuildHud(source);
+  CHECK(hud.honey == "3/30");
+  CHECK(hud.honey_next == "Strong paws at 8");
+  CHECK(hud.letters == "2/5");
+  CHECK(hud.notice_kind == "achievement");
+  CHECK(hud.notice_title == "Ouch!");
+  CHECK(hud.notice_text == "Bump");
+  CHECK(hud.pop == "Checkpoint 1/8");
+  honeycombs.Load(std::string(Honeycombs::kCount, '1'));
+  hud = BuildHud(source);
+  CHECK(hud.honey == "30/30");
+  CHECK(hud.honey_next.empty());
+}
+
+TEST_CASE("A goal by chance is shown with its time, unless a quest has one",
+          "[quest][hud]") {
+  Island island;
+  bibo::ui::HudSource source{.race = island.race.quest,
+                             .fishing = island.fishing.quest,
+                             .stones = island.stones.quest,
+                             .dialog = island.dialog,
+                             .way_to_goal = vec3(0.0f, 0.0f, -10.0f),
+                             .goal = "Find the fallen star",
+                             .goal_time = 41.2f};
+  CHECK(BuildHud(source).objective == "Find the fallen star");
+  CHECK(BuildHud(source).objective_detail == "\u2191  10 m   42 s");
+  source.goal_time = 0.0f;
+  CHECK(BuildHud(source).objective_detail == "\u2191  10 m");
+  island.stones.Talk(0);
+  CHECK(BuildHud(source).objective == island.stones.quest.GetObjective());
 }

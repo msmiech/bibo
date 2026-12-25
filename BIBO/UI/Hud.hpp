@@ -7,9 +7,12 @@
 namespace bibo {
 namespace scene {
 class Dialog;
+class Honeycombs;
+class OpenSea;
 class RaceQuest;
 class SalmonQuest;
 class StonesQuest;
+struct Notice;
 }  // namespace scene
 
 namespace ui {
@@ -38,12 +41,21 @@ struct Hud {
   bool fishing = false;
   std::string fishing_time, salmon, score;
   // The goal of the quest that is on (e.g. "Explore the stone circle on the
-  // hill") and the way there ("120 m" with an arrow)
+  // hill"), or of something the bear came across, and the way there ("120 m"
+  // with an arrow)
   std::string objective, objective_detail;
   // The result of the race or of fishing for a while after it ended (empty:
   // none)
   std::string banner, banner_detail;
   bool banner_success = false;
+  // What the bear collected: the honeycombs ("7/30") and what the next ones
+  // give, the letters of the captain ("2/5"), empty: none yet
+  std::string honey, honey_next, letters;
+  // A card that tells about something (scene::Notice), empty: none
+  std::string notice_kind;  // "info", "honey", "achievement" or "letter"
+  std::string notice_title, notice_text;
+  // A short word in the middle, e.g. "Checkpoint 3/8" (empty: none)
+  std::string pop;
 
   bool operator==(const Hud&) const = default;
 };
@@ -57,10 +69,18 @@ struct HudSource {
   const scene::StonesQuest& stones;
   const scene::Dialog& dialog;  // the one that is shown
   std::string prompt;           // see Hud::prompt
-  // From the bear to the goal of the stones quest, and where the camera looks
+  // From the bear to the goal, and where the camera looks
   glm::vec3 way_to_goal = glm::vec3(0.0f);
   glm::vec3 camera_forward = glm::vec3(0.0f, 0.0f, -1.0f);
   bool gamepad = false;  // the names of its buttons instead of the keys
+  // What the bear finds (nullptr: nothing of it is shown)
+  const scene::Honeycombs* honeycombs = nullptr;
+  const scene::OpenSea* sea = nullptr;
+  const scene::Notice* notice = nullptr;
+  std::string pop;
+  // A goal outside of the quests, and the seconds left for it (0: any time)
+  std::string goal;
+  float goal_time = 0.0f;
 };
 
 /**

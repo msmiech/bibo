@@ -4,6 +4,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <span>
 
 #include "../Util/Console.hpp"
 #include "../Util/Math.hpp"
@@ -137,8 +138,10 @@ Scene::Scene(GLFWwindow* window, Shader* shader,
   actors_ = make_unique<Actors>(std::move(bear), homes, *world_,
                                 *physics_world_, *camera_);
   InitQuests();
-  renderer_ = make_unique<SceneRenderer>(main_shader_, *camera_, *world_,
-                                         *actors_, geometries_, arrows_);
+  adventure_ = make_unique<Adventure>(*world_, *physics_world_);
+  renderer_ =
+      make_unique<SceneRenderer>(main_shader_, *camera_, *world_, *actors_,
+                                 *adventure_, geometries_, arrows_);
   camera_->SnapBehind(CameraTarget());
   world_->FinishLoading(camera_->GetPosition(), GetBear().GetPosition(),
                         kWorldLoadingTimeout);
@@ -247,6 +250,7 @@ void Scene::InitQuests() {
       [this](SalmonQuest::Situation& situation, const vector<bool>& near) {
         situation.near_mishka = near[0];
         situation.eaten_pool = actors_->TakeEatenPool();
+        ate_salmon_ = situation.eaten_pool >= 0;
       });
   // The standing stones for Chonk, the raccoon at the trailhead of the paths
   stones_quest_ = &quests_->Add(
@@ -422,6 +426,7 @@ void Scene::Update(float time_delta, const input::PlayerInput& player) {
   // The quests: the conversations, the cutscene and the countdown of the race,
   // the race, fishing and the standing stones
   Bear& bear = GetBear();
+  const std::size_t first_event = events_.GetAll().size();
   QuestDirector::News news =
       quests_->Update(time_delta, bear.GetPosition(), player, events_);
   RaceQuest::Stage stage = race_quest_->GetStage();
@@ -439,6 +444,7 @@ void Scene::Update(float time_delta, const input::PlayerInput& player) {
     bear.GetCharacter().StopLooking();
   }
   bear.SetInput(MakeBearInput(player));
+  bear.GetCharacter().SetAbilities(adventure_->GetAbilities());
 
   // The bear and the animals: no salmon jump during the race (no time for a
   // snack), on the salmon quest not out of the pools that are done
@@ -459,6 +465,7 @@ void Scene::Update(float time_delta, const input::PlayerInput& player) {
     geometry->Update();
   }
   UpdateCamera(time_delta);
+  UpdateAdventure(time_delta, first_event);
 
   // The world streams around the camera, the physics around the bear. The bear
   // and the animals push the plants aside and make ripples on the water.
@@ -470,6 +477,32 @@ void Scene::Update(float time_delta, const input::PlayerInput& player) {
   world_->Update(time_delta, camera_->GetPosition(), bear.GetPosition(),
                  actors_->GetFoliageBodies());
   renderer_->Place(*quests_);
+}
+
+void Scene::UpdateAdventure(float time_delta, std::size_t first_event) {
+  Adventure::Situation situation;
+  situation.in_control = quests_->IsPlayerInControl();
+  situation.on_quest = race_quest_->IsActive() || salmon_quest_->IsActive() ||
+                       stones_quest_->IsActive();
+  situation.racing = race_quest_->IsActive();
+  situation.ate_salmon = ate_salmon_;
+  situation.race_time = race_quest_->GetRaceTime();
+  situation.checkpoint = race_quest_->GetCheckpointsPassed();
+  situation.checkpoint_count = race_quest_->GetCheckpointCount();
+  if (const TalkPartner* partner = GetTalkPartner()) {
+    situation.partner = partner->GetMarkerPosition();
+  }
+  situation.camera = camera_->GetPosition();
+  situation.camera_forward = camera_->GetForward();
+  adventure_->Update(
+      time_delta, situation, GetBear().GetCharacter(),
+      std::span<const SceneEvent>(events_.GetAll()).subspan(first_event));
+  for (const Happening& happening : adventure_->TakeHappenings()) {
+    events_.Push(happening);
+  }
+  for (const OpenSea::Wake& wake : adventure_->TakeWakes()) {
+    world_->DisturbWater(wake.position, wake.radius, wake.amount);
+  }
 }
 
 Camera::FollowTarget Scene::CameraTarget() const {
@@ -492,6 +525,7 @@ void Scene::Restart() {
                               dynamic_body.rotation);
   }
   quests_->Abort();
+  adventure_->Restart();
   events_.Clear();
   last_stage_ = race_quest_->GetStage();
   at_start_ = false;

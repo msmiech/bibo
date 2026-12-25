@@ -156,6 +156,10 @@ class Camera {
   void SetViewportSize(int width, int height);
 
   bool IsLocked();
+  /**
+   * Back to following the bear, as after unlocking it with L
+   */
+  void Lock() { locked_ = true; }
 
  private:
   // For the keys of the free flying camera

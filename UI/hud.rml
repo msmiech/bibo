@@ -3,7 +3,7 @@
 	<title>HUD</title>
 	<link type="text/rcss" href="hud.rcss"/>
 </head>
-<!-- data-model: what the game shows of the quests, see Menu::setHud in BIBO/UI/Menu.cpp -->
+<!-- data-model: what the game shows of the quests and of what the bear finds, see Menu::SetHud in BIBO/UI/Menu.cpp -->
 <body id="hud" data-model="hud">
 	<!-- The race: time, checkpoints and time limit at the top -->
 	<div class="race" data-if="racing">
@@ -22,6 +22,23 @@
 		<div class="title">{{ objective }}</div>
 		<div class="details" data-if="objective_detail != ''">{{ objective_detail }}</div>
 	</div>
+
+	<!-- What the bear collected: honeycombs and letters at the top right -->
+	<div class="findings">
+		<div class="finding" data-if="honey != ''"><span class="icon honey">&#x2B22;</span>{{ honey }}</div>
+		<div class="next" data-if="honey_next != ''">{{ honey_next }}</div>
+		<div class="finding" data-if="letters != ''"><span class="icon letter">&#x2709;</span>{{ letters }}</div>
+	</div>
+
+	<!-- A card that slides in: something to see, a gift of the honey, an achievement or a letter of the captain -->
+	<div class="notice" data-if="notice_title != '' &amp;&amp; speaker == ''" data-class-honey="notice_kind == 'honey'" data-class-achievement="notice_kind == 'achievement'" data-class-letter="notice_kind == 'letter'">
+		<div class="kind" data-if="notice_kind == 'achievement'">&#x2605; Achievement</div>
+		<div class="title">{{ notice_title }}</div>
+		<div class="text">{{ notice_text }}</div>
+	</div>
+
+	<!-- A short word that pops up, e.g. a checkpoint -->
+	<div class="pop" data-if="pop != ''">{{ pop }}</div>
 
 	<!-- 3, 2, 1, GO! -->
 	<div class="countdown" data-if="countdown != ''" data-class-go="countdown == 'GO!'">{{ countdown }}</div>

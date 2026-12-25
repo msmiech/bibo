@@ -234,17 +234,26 @@ add_library(bibo_core STATIC
 	BIBO/Resources/SkinnedModel.hpp
 	BIBO/Resources/Texture.cpp
 	BIBO/Resources/Texture.hpp
+	BIBO/Scene/Achievements.cpp
+	BIBO/Scene/Achievements.hpp
 	BIBO/Scene/Actor.hpp
 	BIBO/Scene/Actors.cpp
 	BIBO/Scene/Actors.hpp
+	BIBO/Scene/Adventure.cpp
+	BIBO/Scene/Adventure.hpp
+	BIBO/Scene/Ambience.cpp
+	BIBO/Scene/Ambience.hpp
 	BIBO/Scene/Badger.cpp
 	BIBO/Scene/Badger.hpp
 	BIBO/Scene/BadgerModel.cpp
 	BIBO/Scene/BadgerModel.hpp
 	BIBO/Scene/Bear.cpp
 	BIBO/Scene/Bear.hpp
+	BIBO/Scene/BearAbilities.hpp
 	BIBO/Scene/BearCharacter.cpp
 	BIBO/Scene/BearCharacter.hpp
+	BIBO/Scene/BearFeedback.cpp
+	BIBO/Scene/BearFeedback.hpp
 	BIBO/Scene/BearRenderer.cpp
 	BIBO/Scene/BearRenderer.hpp
 	BIBO/Scene/BearRig.cpp
@@ -261,6 +270,12 @@ add_library(bibo_core STATIC
 	BIBO/Scene/CreatureRenderer.hpp
 	BIBO/Scene/Dialog.cpp
 	BIBO/Scene/Dialog.hpp
+	BIBO/Scene/Effects.cpp
+	BIBO/Scene/Effects.hpp
+	BIBO/Scene/EffectsRenderer.cpp
+	BIBO/Scene/EffectsRenderer.hpp
+	BIBO/Scene/Encounters.cpp
+	BIBO/Scene/Encounters.hpp
 	BIBO/Scene/Events.hpp
 	BIBO/Scene/Footwork.cpp
 	BIBO/Scene/Footwork.hpp
@@ -275,15 +290,24 @@ add_library(bibo_core STATIC
 	BIBO/Scene/GameRules.hpp
 	BIBO/Scene/Geometry.cpp
 	BIBO/Scene/Geometry.hpp
+	BIBO/Scene/Happening.hpp
 	BIBO/Scene/Hedgehog.cpp
 	BIBO/Scene/Hedgehog.hpp
 	BIBO/Scene/HedgehogModel.cpp
 	BIBO/Scene/HedgehogModel.hpp
 	BIBO/Scene/HedgehogRenderer.cpp
 	BIBO/Scene/HedgehogRenderer.hpp
+	BIBO/Scene/Honeycombs.cpp
+	BIBO/Scene/Honeycombs.hpp
 	BIBO/Scene/IdleMotion.hpp
 	BIBO/Scene/Limb.cpp
 	BIBO/Scene/Limb.hpp
+	BIBO/Scene/MeshShapes.hpp
+	BIBO/Scene/Notices.hpp
+	BIBO/Scene/OpenSea.cpp
+	BIBO/Scene/OpenSea.hpp
+	BIBO/Scene/Places.cpp
+	BIBO/Scene/Places.hpp
 	BIBO/Scene/Quadruped.cpp
 	BIBO/Scene/Quadruped.hpp
 	BIBO/Scene/QuadrupedModel.cpp
@@ -319,6 +343,8 @@ add_library(bibo_core STATIC
 	BIBO/Scene/StonesQuest.cpp
 	BIBO/Scene/StonesQuest.hpp
 	BIBO/Scene/TalkPartner.hpp
+	BIBO/Scene/TreasureMeshes.cpp
+	BIBO/Scene/TreasureMeshes.hpp
 	BIBO/Scene/TrunkClimb.cpp
 	BIBO/Scene/TrunkClimb.hpp
 	BIBO/Scene/TrunkFinder.cpp
@@ -346,6 +372,8 @@ add_library(bibo_core STATIC
 	BIBO/Util/Input.hpp
 	BIBO/Util/Math.cpp
 	BIBO/Util/Math.hpp
+	BIBO/Util/SaveFile.cpp
+	BIBO/Util/SaveFile.hpp
 	BIBO/Util/Settings.cpp
 	BIBO/Util/Settings.hpp
 	BIBO/Util/Util.cpp

@@ -24,6 +24,26 @@ enum class SoundEffect {
   kSuccess,     // a cheerful jingle when a quest is completed
   kFailure,     // a sad "wah wah" when it failed
   kSplash,      // the bear falls into the water
+  // What the bear does (several variants of the ones that repeat)
+  kStep,     // a soft pat of a paw
+  kJump,     // a springy "hop"
+  kLanding,  // a thud
+  kStroke,   // paddling in the water
+  kBonk,     // it was knocked over
+  // What it finds
+  kHoney,   // a pluck, the variants go up the scale
+  kPerk,    // it got stronger
+  kLetter,  // a cork pops, paper rustles
+  kLocked,  // a rattle
+  kChest,   // the hinge creaks, gold rings
+  // What it comes across
+  kStarFalls,
+  kStarLands,
+  kStarFound,
+  kFireflies,
+  kWhale,    // a long deep call
+  kDolphin,  // whistles and clicks (several variants)
+  kAchievement,
   kCount
 };
 constexpr int kSoundEffectCount = static_cast<int>(SoundEffect::kCount);

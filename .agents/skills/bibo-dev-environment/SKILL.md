@@ -105,6 +105,7 @@ ffmpeg -loglevel error -f rawvideo -pixel_format rgb24 -video_size 960x540 -i <f
 
 Record with `--fps 10` or more: the game advances at most 0.1 s per frame, so at fewer frames per second it runs in slow motion
 compared with the times of the script (presses land later in the game than planned).
+A demo begins at the race track; `--opening` begins like a new game (the bear asleep in its den, the opening quest).
 Script commands: `wait <s>`, `press <key>`, `hold <key> <s>`, `quit` (see `BIBO/Util/DemoScript.hpp`, examples `tools/readme_demo.txt` and `tools/smoke_demo.txt`).
 The first focused main menu button can follow the mouse, so press `Up` before `Enter` to start the game.
 Keep scratch scripts, recordings and frames outside of the repository.

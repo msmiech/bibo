@@ -13,6 +13,7 @@ struct MusicSituation {
   bool main_menu = false;
   bool paused = false;
   bool talking = false;   // in a conversation
+  bool dawn = false;      // the game began, the sun did not rise yet
   bool racing = false;    // from the way to the starting line on
   bool fishing = false;   // on the quest of the salmon
   bool in_water = false;  // swimming or wading deep

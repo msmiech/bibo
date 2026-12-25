@@ -27,6 +27,7 @@ enum class Statistic {
   kFireflies,  // followed to the honey
   kWhales,     // seen
   kDolphins,   // swam with them
+  kRescues,    // whales pushed back into the sea
   kCount
 };
 constexpr std::size_t kStatisticCount =

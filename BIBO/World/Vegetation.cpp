@@ -14,6 +14,9 @@ using math::RotationBetween;
 
 namespace {
 
+// The branches of a tree end about here from the edge of a hiking trail (part
+// of its radius), so that the camera behind the bear is not in the trees
+const float kPathBranches = 0.8f;
 // Height and radius of the models at scale 1 (VegetationMeshes builds them this
 // size)
 const struct {
@@ -331,7 +334,8 @@ class Scatterer {
           world_.GetLandmarks().ViewCeiling(point)) {
         return;  // it would hide the sunrise and the bay from the lookout
       }
-      if (!KeepsClear(s.position, ModelRadius(model) * scale * 0.6f)) {
+      if (s.path_distance < kPathBranches * ModelRadius(model) * scale ||
+          !KeepsClear(s.position, ModelRadius(model) * scale * 0.6f)) {
         return;
       }
       float yaw = random.Range(0.0f, 6.2831853f);

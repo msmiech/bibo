@@ -89,6 +89,18 @@ class Roamer : public Animal {
    */
   bool Settle(glm::vec2 den, std::uint32_t seed);
   /**
+   * It is in the world from now on like after Settle, but gathers around
+   * something with others: it looks at it most of the time, only goes a few
+   * steps and does not care about the bear, until Disperse
+   * @param focus What it looks at (it may move)
+   */
+  bool Gather(glm::vec2 spot, glm::vec3 focus, std::uint32_t seed);
+  void SetFocus(glm::vec3 focus) { focus_ = focus; }
+  /**
+   * It roams again and is afraid of the bear like the others
+   */
+  void Disperse() { gathered_ = false; }
+  /**
    * Gone at once (Wildlife only lets it leave where nobody sees it)
    */
   void Leave();
@@ -174,6 +186,8 @@ class Roamer : public Animal {
   enum class Step { kMoving, kArrived, kBlocked };
 
   void SetActivity(Activity next);
+  // How far it goes from its den
+  float HomeRadius() const;
   void Rest();
   void Flee();
   /**
@@ -237,6 +251,9 @@ class Roamer : public Animal {
   glm::vec3 leap_ = glm::vec3(0.0f);
   float rest_time_ = 0.0f;
   int rest_count_ = 0;
+  bool gathered_ = false;  // see Gather
+  glm::vec3 focus_ = glm::vec3(0.0f);
+  float gaze_time_ = 0.0f;  // seconds it looks at the focus
   Footwork feet_;
   glm::quat rotation_ = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
   float slope_ = 0.0f, lean_ = 0.0f;  // of the ground: ahead, to its side

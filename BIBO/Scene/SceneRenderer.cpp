@@ -27,13 +27,23 @@ const std::size_t kSquirrelFurCount = 7000, kBadgerFurCount = 12000;
 
 // Where a wild animal is in this frame (hidden while it is away)
 template <typename Animal>
-void PlaceAnimals(const std::vector<Animal>& animals, FurryRenderer& renderer) {
+void PlaceAnimal(const Animal& animal, FurryRenderer& renderer,
+                 std::size_t index) {
+  if (animal.IsVisible()) {
+    renderer.SetPose(index, animal.GetPose());
+  } else {
+    renderer.SetHidden(index);
+  }
+}
+
+/**
+ * @param first The index of the first animal in the renderer
+ */
+template <typename Animal>
+void PlaceAnimals(const std::vector<Animal>& animals, FurryRenderer& renderer,
+                  std::size_t first = 0) {
   for (std::size_t i = 0; i < animals.size(); ++i) {
-    if (animals[i].IsVisible()) {
-      renderer.SetPose(i, animals[i].GetPose());
-    } else {
-      renderer.SetHidden(i);
-    }
+    PlaceAnimal(animals[i], renderer, first + i);
   }
 }
 
@@ -93,23 +103,31 @@ SceneRenderer::SceneRenderer(Shader* main_shader, Camera& camera,
   fans_renderer_ =
       make_unique<FurryRenderer>(fur_shaders_, RaccoonModel::Build(),
                                  RaccoonFans::kCount, strands, bounds);
+  // (all but Mo)
+  helpers_renderer_ = make_unique<FurryRenderer>(
+      fur_shaders_, RaccoonModel::Build(),
+      actors.GetOpeningCast().GetRaccoons().size() - 1, strands, bounds);
+  mo_renderer_ = make_unique<FurryRenderer>(
+      fur_shaders_, RaccoonModel::Build(OpeningCast::kMoGirth), 1, strands,
+      bounds);
 
   // The wild animals: a few of every kind, drawn where the bear is
   strands = {.fur_count = kSquirrelFurCount, .fur_seed = 211};
   bounds = {.center = SquirrelModel::kBoundsCenter,
             .radius = SquirrelModel::kBoundsRadius};
-  squirrel_renderer_ =
-      make_unique<FurryRenderer>(fur_shaders_, SquirrelModel::Build(),
-                                 Wildlife::kSquirrelCount, strands, bounds);
+  squirrel_renderer_ = make_unique<FurryRenderer>(
+      fur_shaders_, SquirrelModel::Build(),
+      Wildlife::kSquirrelCount + OpeningCast::kSquirrels, strands, bounds);
   strands = {.fur_count = kBadgerFurCount, .fur_seed = 223};
   bounds = {.center = BadgerModel::kBoundsCenter,
             .radius = BadgerModel::kBoundsRadius};
-  badger_renderer_ =
-      make_unique<FurryRenderer>(fur_shaders_, BadgerModel::Build(),
-                                 Wildlife::kBadgerCount, strands, bounds);
+  badger_renderer_ = make_unique<FurryRenderer>(
+      fur_shaders_, BadgerModel::Build(),
+      Wildlife::kBadgerCount + OpeningCast::kBadgers, strands, bounds);
   furry_renderers_ = {hedgehog_renderer_.get(), beaver_renderer_.get(),
                       chonk_renderer_.get(),    fans_renderer_.get(),
-                      squirrel_renderer_.get(), badger_renderer_.get()};
+                      squirrel_renderer_.get(), badger_renderer_.get(),
+                      helpers_renderer_.get(),  mo_renderer_.get()};
   for (const FurryRenderer* renderer : furry_renderers_) {
     animal_statistics_.animals += static_cast<int>(renderer->GetCount());
   }
@@ -194,15 +212,38 @@ void SceneRenderer::Place(const QuestDirector& quests) {
   const Wildlife& wildlife = actors_.GetWildlife();
   PlaceAnimals(wildlife.GetSquirrels(), *squirrel_renderer_);
   PlaceAnimals(wildlife.GetBadgers(), *badger_renderer_);
-  for (const Badger& badger : wildlife.GetBadgers()) {
-    for (const Badger::Clod& clod : badger.GetClods()) {
-      creatures_->Add(CreatureModel::kClod, clod.position,
-                      quat(1.0f, 0.0f, 0.0f, 0.0f), clod.size);
+  // ... and the ones at the whale
+  const OpeningCast& opening = actors_.GetOpeningCast();
+  PlaceAnimals(opening.GetSquirrels(), *squirrel_renderer_,
+               Wildlife::kSquirrelCount);
+  PlaceAnimals(opening.GetBadgers(), *badger_renderer_, Wildlife::kBadgerCount);
+  const vector<Raccoon>& raccoons = opening.GetRaccoons();
+  PlaceAnimal(raccoons[OpeningQuest::kMo], *mo_renderer_, 0);
+  for (std::size_t i = 0, slot = 0; i < raccoons.size(); ++i) {
+    if (i != static_cast<std::size_t>(OpeningQuest::kMo)) {
+      PlaceAnimal(raccoons[i], *helpers_renderer_, slot++);
     }
   }
-  for (const Seagull& seagull : wildlife.GetSeagulls()) {
-    for (const Seagull::Part& part : seagull.GetParts()) {
-      creatures_->Add(part.model, part.position, part.rotation, part.scale);
+  const Whale& whale = opening.GetWhale();
+  if (whale.IsVisible()) {
+    creatures_->AddWhale(whale.GetCenter(), whale.GetRotation(),
+                         whale.GetTailBend(), Whale::kScale);
+  }
+  for (const vector<Badger>* badgers :
+       {&wildlife.GetBadgers(), &opening.GetBadgers()}) {
+    for (const Badger& badger : *badgers) {
+      for (const Badger::Clod& clod : badger.GetClods()) {
+        creatures_->Add(CreatureModel::kClod, clod.position,
+                        quat(1.0f, 0.0f, 0.0f, 0.0f), clod.size);
+      }
+    }
+  }
+  for (const vector<Seagull>* gulls :
+       {&wildlife.GetSeagulls(), &opening.GetSeagulls()}) {
+    for (const Seagull& seagull : *gulls) {
+      for (const Seagull::Part& part : seagull.GetParts()) {
+        creatures_->Add(part.model, part.position, part.rotation, part.scale);
+      }
     }
   }
   adventure_.Place(*creatures_, camera_.GetPosition());

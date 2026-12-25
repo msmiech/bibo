@@ -35,6 +35,7 @@ add_executable(bibo_tests
 	unit/MusicMixTest.cpp
 	unit/MusicTest.cpp
 	unit/MusicTracksTest.cpp
+	unit/OpeningQuestTest.cpp
 	unit/OpenSeaTest.cpp
 	unit/PhysicsWorldTest.cpp
 	unit/QuestTest.cpp

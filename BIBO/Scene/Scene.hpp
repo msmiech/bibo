@@ -18,10 +18,12 @@
 #include "Events.hpp"
 #include "GameRules.hpp"
 #include "Geometry.hpp"
+#include "OpeningQuest.hpp"
 #include "QuestDirector.hpp"
 #include "RaceQuest.hpp"
 #include "SalmonQuest.hpp"
 #include "SceneRenderer.hpp"
+#include "SceneStart.hpp"
 #include "StonesQuest.hpp"
 
 namespace bibo {
@@ -31,16 +33,19 @@ namespace scene {
  * the objects of the track (finish line, signs, ...) and the world around it
  * (World: the island with its forest, caves, sky, water and snow), drawn by the
  * SceneRenderer. The bear roams freely, swims in the water and catches and eats
- * salmon; the race around the track (RaceQuest), fishing in all pools
- * (SalmonQuest) and exploring the standing stones for Chonk (StonesQuest) are
- * quests, one at a time. The player talks to the closest animal. During the
- * conversations and the cutscene of the race the scene moves the bear and the
- * camera.
+ * salmon. The game begins with the OpeningQuest: the bear is woken up in its
+ * den, sees the sun rise and pushes a whale back into the sea; the race around
+ * the track (RaceQuest), fishing in all pools (SalmonQuest) and exploring the
+ * standing stones for Chonk (StonesQuest) are quests, one at a time. The player
+ * talks to the closest animal. During the conversations and the cutscenes the
+ * scene moves the bear and the camera.
  */
 class Scene {
  public:
+  using Start = SceneStart;
+
   Scene(GLFWwindow* window, Shader* shader,
-        physics::PhysicsWorld* physics_world);
+        physics::PhysicsWorld* physics_world, const Start& start = {});
   ~Scene();
 
   /**
@@ -50,7 +55,9 @@ class Scene {
   void Update(float time_delta, const input::PlayerInput& player = {});
   /**
    * Starts the run again: the bear, the animals, the lap and the score
-   * go back to the start (R key, game over menu)
+   * go back to the start (R key, game over menu). The start is the den until
+   * the opening quest is completed, from then on the last place where the bear
+   * could rest (GetRestPlace).
    */
   void Restart();
   /**
@@ -81,6 +88,16 @@ class Scene {
    * main menu)
    */
   void SetTimePassing(bool passing) { time_passing_ = passing; }
+  /**
+   * @param playing false: the scene is behind the main menu. The bear sleeps or
+   * rests, the time of the day stands still, nothing is found.
+   */
+  void SetPlaying(bool playing);
+  /**
+   * @return The last place where the bear stood on dry and open ground outside
+   * of the quests, to go on from there the next time
+   */
+  const Start& GetRestPlace() const { return rest_place_; }
   const Actors& GetActors() const { return *actors_; }
   Bear& GetBear() { return actors_->GetBear(); }
   const Bear& GetBear() const { return actors_->GetBear(); }
@@ -90,6 +107,7 @@ class Scene {
    */
   Adventure& GetAdventure() { return *adventure_; }
   const Adventure& GetAdventure() const { return *adventure_; }
+  const OpeningQuest& GetOpeningQuest() const { return *opening_quest_; }
   const RaceQuest& GetRaceQuest() const { return *race_quest_; }
   const SalmonQuest& GetSalmonQuest() const { return *salmon_quest_; }
   const StonesQuest& GetStonesQuest() const { return *stones_quest_; }
@@ -131,10 +149,18 @@ class Scene {
    */
   void InitFinishLine(Geometry* board);
   /**
-   * The start of the bear behind the starting line
-   * @return Where the beaver sits, next to the line
+   * The start of the bear (start_)
+   * @return Where the beaver sits, next to the starting line
    */
   Actors::Homes InitStart(Bear& bear);
+  /**
+   * Where Reset puts the bear
+   */
+  void SetBearStart(Bear& bear);
+  /**
+   * The opening quest from its beginning, or without it
+   */
+  void BeginStory();
   /**
    * The race, fishing for Mishka and the standing stones for Chonk
    */
@@ -150,10 +176,28 @@ class Scene {
    */
   BearInput MakeBearInput(const input::PlayerInput& player);
   /**
+   * The input of the bear on the opening quest while the player does not move
+   * it, and how it pushes the whale (it stays in front of its nose)
+   */
+  BearInput MakeOpeningInput() const;
+  glm::vec3 GuideToWhale(glm::vec3 move) const;
+  /**
+   * The bear sleeps, yawns or rests (while it is not moved)
+   */
+  void UpdateRest();
+  /**
+   * Remembers where the bear is if it could rest there
+   */
+  void UpdateRestPlace();
+  /**
+   * The blow of the whale and the water it moves
+   */
+  void UpdateWhaleEffects();
+  /**
    * Turns the bear on the spot towards a direction
    * @return true if it looks there
    */
-  bool TurnTowards(glm::vec3 direction, BearInput& input);
+  bool TurnTowards(glm::vec3 direction, BearInput& input) const;
   /**
    * The race starts at the line, looking along the track (also if the bear did
    * not get there in the cutscene, e.g. it was knocked over)
@@ -169,6 +213,16 @@ class Scene {
    * the bear)
    */
   void UpdateCamera(float time_delta);
+  /**
+   * The camera of the opening quest
+   * @return false while it follows the bear
+   */
+  bool ShowOpening(float time_delta);
+  /**
+   * From the front, swinging slowly to both sides; the bear is at the right
+   * side of the picture (the menu at the left)
+   */
+  void ShowResting(glm::vec3 direction, float distance, float time_delta);
   /**
    * The ground under a point (the height field of the world)
    */
@@ -189,8 +243,19 @@ class Scene {
   std::unique_ptr<world::World> world_;
   world::DayCycle day_cycle_;
   bool time_passing_ = true;
+  bool playing_ = true;
+  // At the starting line of the race track
+  glm::vec3 track_start_ = glm::vec3(0.0f);
+  // The bear lies there behind the main menu (kPlace), not at the race track
+  Start start_;
+  Start rest_place_;
+  // The bear lies down when it can (behind the main menu)
+  bool lies_down_ = false;
+  float swing_time_ = 0.0f;  // of the camera behind the main menu
   std::unique_ptr<Actors> actors_;
   std::unique_ptr<QuestDirector> quests_;
+  OpeningQuest* opening_quest_ = nullptr;
+  OpeningQuest::Stage last_opening_stage_ = OpeningQuest::Stage::kIdle;
   RaceQuest* race_quest_ = nullptr;
   SalmonQuest* salmon_quest_ = nullptr;
   StonesQuest* stones_quest_ = nullptr;

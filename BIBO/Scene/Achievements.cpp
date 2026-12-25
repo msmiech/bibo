@@ -7,6 +7,8 @@ namespace bibo::scene {
 
 const std::vector<Achievements::Definition>& Achievements::GetDefinitions() {
   static const std::vector<Definition> kDefinitions = {
+      {"rescue", "A whale of a morning",
+       "Push the stranded whale back into the sea", Statistic::kRescues, 1.0f},
       {"first_honey", "Sweet tooth", "Collect a honeycomb",
        Statistic::kHoneycombs, 1.0f},
       {"honey_15", "Busy bear", "Collect 15 honeycombs", Statistic::kHoneycombs,
@@ -49,10 +51,10 @@ const std::vector<Achievements::Definition>& Achievements::GetDefinitions() {
 
 const char* Achievements::GetName(Statistic statistic) {
   static const char* const kNames[kStatisticCount] = {
-      "honeycombs", "letters",       "treasures", "races_won",
-      "fast_races", "fishing_trips", "salmon",    "stones_reports",
-      "places",     "swum",          "jumps",     "hedgehogs",
-      "stars",      "fireflies",     "whales",    "dolphins"};
+      "honeycombs",    "letters",   "treasures",      "races_won", "fast_races",
+      "fishing_trips", "salmon",    "stones_reports", "places",    "swum",
+      "jumps",         "hedgehogs", "stars",          "fireflies", "whales",
+      "dolphins",      "rescues"};
   return kNames[static_cast<std::size_t>(statistic)];
 }
 

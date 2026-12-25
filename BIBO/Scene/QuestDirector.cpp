@@ -64,21 +64,24 @@ QuestDirector::News QuestDirector::Update(float time_delta, vec3 bear,
       near.push_back(
           can_talk_at_(partner.who->GetPosition(), partner.talk_distance));
     }
-    TalkPartner& giver = *entry.partners.front().who;
     for (const Quest::Reaction& reaction :
          entry.run(time_delta, common, near, events)) {
+      TalkPartner& partner = *entry.partners[reaction.partner].who;
       if (reaction.speak) {
-        giver.Speak();
+        partner.Speak();
       }
       if (reaction.cheer) {
-        giver.Cheer();
+        partner.Cheer();
       }
       news.celebrate = news.celebrate || reaction.celebrate;
       news.completed = news.completed || reaction.completed;
     }
     const Dialog& dialog = entry.quest->GetDialog();
-    giver.SetTalking(dialog.IsOpen() &&
-                     dialog.GetSpeaker() == entry.quest->GetSpeaker());
+    for (size_t p = 0; p < entry.partners.size(); ++p) {
+      entry.partners[p].who->SetTalking(
+          dialog.IsOpen() && dialog.GetSpeaker() == entry.quest->GetPartnerName(
+                                                        static_cast<int>(p)));
+    }
   }
   return news;
 }

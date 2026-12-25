@@ -23,7 +23,7 @@ void MusicDirector::Update(float time_delta, const MusicSituation& situation) {
 
   Track wanted = place;
   bool at_place = false;
-  if (situation.main_menu) {
+  if (situation.main_menu || situation.dawn) {
     wanted = Track::kMenu;
   } else if (situation.racing) {
     wanted = Track::kRace;

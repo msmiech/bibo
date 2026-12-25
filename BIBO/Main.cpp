@@ -48,11 +48,13 @@ using bibo::Shader;
 using bibo::scene::Adventure;
 using bibo::scene::AnimalEvent;
 using bibo::scene::Happening;
+using bibo::scene::OpeningQuest;
 using bibo::scene::RaceQuest;
 using bibo::scene::SalmonQuest;
 using bibo::scene::Scene;
 using bibo::scene::SceneEvent;
 using bibo::scene::SceneRenderer;
+using bibo::scene::SceneStart;
 using bibo::scene::StonesQuest;
 using glm::vec2;
 using glm::vec3;
@@ -88,7 +90,7 @@ void ResumeGame();
 void RestartGame();
 void PlaySounds(const vector<SceneEvent>& events);
 void UpdateMusic();
-void LoadProgress();
+bool LoadProgress(SaveFile& file);
 void SaveProgress();
 void UpdateHud();
 void OnMenuAction(ui::MenuAction action);
@@ -121,6 +123,9 @@ float fixed_time_step =
     0;  // 0: the time step is the duration of the last frame
 bool use_saved_settings = true;
 bool recording = false;  //--record
+// --opening: the demo or recording begins like a new game, not at the race
+// track
+bool opening = false;
 unique_ptr<DemoScript> demo_script;
 unique_ptr<FrameRecorder> recorder;
 bool recording_failed = false;
@@ -170,7 +175,8 @@ float message_time_left = 0;
 int main(int argc, char** argv) {
   // Options anywhere on the command line: --demo <script> plays the input of
   // the script, --record <file> writes every frame to the file (raw video, see
-  // FrameRecorder), --fps <frames per second> of both (default 15)
+  // FrameRecorder), --fps <frames per second> of both (default 15). They begin
+  // at the race track, with --opening like a new game.
   vector<string> arguments;  // width height [fullscreen]
   string demo_path;
   string record_path;
@@ -182,14 +188,17 @@ int main(int argc, char** argv) {
       demo_path = argv[++i];
     } else if (argument == "--record" && has_value) {
       record_path = argv[++i];
+    } else if (argument == "--opening") {
+      opening = true;
     } else if (argument == "--fps" && has_value) {
       if ((stringstream(argv[++i]) >> fps).fail() || fps <= 0 || fps > 1000) {
         util::FatalError("--fps needs the number of frames per second");
       }
     } else if (argument.starts_with("--")) {
-      util::FatalError("Unknown option " + argument +
-                       " (BIBO [--demo <script>] [--record <file>] [--fps "
-                       "<frames per second>] [width height [fullscreen]])");
+      util::FatalError(
+          "Unknown option " + argument +
+          " (BIBO [--demo <script>] [--record <file>] [--fps "
+          "<frames per second>] [--opening] [width height [fullscreen]])");
     } else {
       arguments.push_back(argument);
     }
@@ -390,10 +399,21 @@ void Init(GLFWwindow* window) {
     // The music of the main menu begins while the scene loads
     music = make_unique<audio::MusicPlayer>(settings.music);
   }
+  SaveFile progress;
+  const bool has_progress = LoadProgress(progress);
+  SceneStart start;
+  if (use_saved_settings) {
+    start = SceneStart::Load(progress);
+  } else if (opening) {
+    start.kind = SceneStart::Kind::kOpening;
+  }
   game_scene =
-      make_unique<Scene>(window, main_shader.get(), physics_world.get());
+      make_unique<Scene>(window, main_shader.get(), physics_world.get(), start);
   game_scene->SetViewportSize(window_width, window_height);
-  LoadProgress();
+  if (has_progress) {
+    game_scene->GetAdventure().Load(progress);
+  }
+  game_scene->SetPlaying(false);
   // Simulating the first second (without input) lets the bear land on the
   // ground and the camera follow it before the main menu shows them
   for (int i = 0; i < 60; ++i) {
@@ -703,15 +723,16 @@ void Update(float time_delta) {
       time_delta, settings, !game_scene->IsCameraLocked());
   player.recenter = player.recenter || recenter_camera;
   recenter_camera = false;
-  game_scene->GetAdventure().SetPlaying(true);
-  game_scene->SetTimePassing(true);
+  game_scene->SetPlaying(true);
   game_scene->Update(time_delta, player);
 }
 
 /**
- * The island lives behind the main menu: the bear waits, the animals go on with
- * what they do and the camera swings slowly to both sides. Only the time of the
- * day stands still, so that the game does not start in the night.
+ * The island lives behind the main menu: the bear sleeps in its den before a
+ * new game and rests where the last one was saved, the animals go on with what
+ * they do and the camera swings slowly to both sides. Only the time of the
+ * day stands still, so that the game begins before the sunrise and
+ * goes on when it was saved.
  */
 void UpdateMainMenuScene(float time_delta) {
   const float angle = 0.4f, rate = 0.15f;  // radians, radians per second
@@ -719,15 +740,36 @@ void UpdateMainMenuScene(float time_delta) {
   float before = std::sin(main_menu_time * rate);
   main_menu_time += time_delta;
   player.look.x = angle * (std::sin(main_menu_time * rate) - before);
-  game_scene->GetAdventure().SetPlaying(false);
-  game_scene->SetTimePassing(false);
+  game_scene->SetPlaying(false);
   game_scene->LockCamera();  // L and WASD fly the camera only during the game
   game_scene->Update(time_delta, player);
   game_scene->LockCamera();
   game_scene->TakeEvents();  // no messages and sounds before the game starts
 }
 
-// The sound of something that happened on the race
+// The sound of something that happened on the opening quest (Pip and Mo
+// chitter, see PlaySounds)
+void PlaySound(OpeningQuest::Event event) {
+  switch (event) {
+    case OpeningQuest::Event::kSunrise:
+      music->Play(audio::SoundEffect::kPerk, 0, 0.6f);
+      break;
+    case OpeningQuest::Event::kBayReached:
+      music->Play(audio::SoundEffect::kWhale, 0, 0.5f);
+      break;
+    case OpeningQuest::Event::kWhaleAfloat:
+      music->Play(audio::SoundEffect::kSplash);
+      music->Play(audio::SoundEffect::kStarFound);
+      break;
+    case OpeningQuest::Event::kCompleted:
+      music->Play(audio::SoundEffect::kSuccess);
+      break;
+    default:
+      break;
+  }
+}
+
+// ... on the race
 void PlaySound(RaceQuest::Event event) {
   switch (event) {
     case RaceQuest::Event::kBeaverSound:
@@ -859,7 +901,11 @@ void PlaySounds(const vector<SceneEvent>& events) {
   int chatters = 0;
   bool splash = false;
   for (const SceneEvent& event : events) {
-    if (const RaceQuest::Event* race = std::get_if<RaceQuest::Event>(&event)) {
+    if (const OpeningQuest::Event* morning =
+            std::get_if<OpeningQuest::Event>(&event)) {
+      PlaySound(*morning);
+    } else if (const RaceQuest::Event* race =
+                   std::get_if<RaceQuest::Event>(&event)) {
       PlaySound(*race);
     } else if (const SalmonQuest::Event* salmon =
                    std::get_if<SalmonQuest::Event>(&event)) {
@@ -875,8 +921,8 @@ void PlaySounds(const vector<SceneEvent>& events) {
       ++chatters;
     }
   }
-  // Chonk chitters while its words appear, the raccoons that cheer when they
-  // hop
+  // Pip, Mo and Chonk chitter while their words appear, the raccoons that cheer
+  // when they hop
   for (int i = 0; i < std::min(chatters, 2); ++i) {
     music->Play(audio::SoundEffect::kRaccoon, raccoon_voice.Next(), 0.7f);
   }
@@ -892,6 +938,7 @@ void UpdateMusic() {
   if (!music) {
     return;
   }
+  const OpeningQuest::Stage morning = game_scene->GetOpeningQuest().GetStage();
   const RaceQuest::Stage race = game_scene->GetRaceQuest().GetStage();
   const vec3 to_stones =
       game_scene->GetActors().GetStoneCircle().GetPosition() -
@@ -901,6 +948,9 @@ void UpdateMusic() {
       {.main_menu = game_state == kMainMenu,
        .paused = game_state == kPaused,
        .talking = game_scene->GetQuests().IsInConversation(),
+       .dawn = morning == OpeningQuest::Stage::kSleeping ||
+               morning == OpeningQuest::Stage::kWaking ||
+               morning == OpeningQuest::Stage::kFollowing,
        .racing = race != RaceQuest::Stage::kIdle &&
                  race != RaceQuest::Stage::kTalking,
        .fishing = game_scene->GetSalmonQuest().IsActive(),
@@ -912,12 +962,10 @@ void UpdateMusic() {
 /**
  * The demos and the recordings neither read nor change the progress of the
  * player
+ * @return false if there is none
  */
-void LoadProgress() {
-  SaveFile file;
-  if (use_saved_settings && file.Load(kProgressFile)) {
-    game_scene->GetAdventure().Load(file);
-  }
+bool LoadProgress(SaveFile& file) {
+  return use_saved_settings && file.Load(kProgressFile);
 }
 
 void SaveProgress() {
@@ -926,6 +974,8 @@ void SaveProgress() {
   }
   SaveFile file;
   game_scene->GetAdventure().Save(file);
+  // Where the next game goes on (only when the opening quest is completed)
+  game_scene->GetRestPlace().Save(file);
   if (!file.Save(kProgressFile)) {
     cerr << "WARNING: The progress was not saved to " << kProgressFile << endl;
   }
@@ -938,8 +988,11 @@ void UpdateHud() {
   const StonesQuest& stones = game_scene->GetStonesQuest();
   const Adventure& adventure = game_scene->GetAdventure();
   const std::optional<Adventure::Goal> found = adventure.GetGoal();
+  const vec2 opening_goal = game_scene->GetActors().GetOpeningCast().GetGoal();
   const vec3 goal =
-      found ? found->position
+      game_scene->GetOpeningQuest().IsActive()
+          ? vec3(opening_goal.x, 0.0f, opening_goal.y)
+      : found ? found->position
       : stones.GetStage() == StonesQuest::Stage::kReturning
           ? game_scene->GetActors().GetChonk().GetPosition()
           : game_scene->GetActors().GetStoneCircle().GetPosition();
@@ -958,7 +1011,8 @@ void UpdateHud() {
                                  ? adventure.GetPop().text
                                  : "",
                       .goal = found ? found->text : "",
-                      .goal_time = found ? found->time_left : 0.0f});
+                      .goal_time = found ? found->time_left : 0.0f,
+                      .opening = &game_scene->GetOpeningQuest()});
   hud.visible = game_state != kMainMenu;
   menu->SetHud(hud);
   menu->SetHelpVisible(settings.show_help && game_state == kPlaying);

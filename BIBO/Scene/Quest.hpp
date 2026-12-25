@@ -19,9 +19,9 @@ struct QuestSituation {
 };
 
 /**
- * What the scene needs of every quest (RaceQuest, SalmonQuest, StonesQuest), so
- * that it runs them all the same way (QuestDirector): whether the bear is on
- * it, whether the player moves the bear, who the bear talks to on it (its
+ * What the scene needs of every quest (OpeningQuest, RaceQuest, SalmonQuest,
+ * ...), so that it runs them all the same way (QuestDirector): whether the bear
+ * is on it, whether the player moves the bear, who the bear talks to on it (its
  * partners: the animal that offers it, and places like the flat stone of the
  * stones quest), the exclamation marks above them and the conversation.
  */
@@ -36,7 +36,8 @@ class Quest {
    * What the scene shows when something happens on the quest
    */
   struct Reaction {
-    bool speak = false;      // the animal that offers it makes a sound
+    int partner = 0;         // who speaks or cheers
+    bool speak = false;      // it makes a sound
     bool cheer = false;      // it cheers
     bool celebrate = false;  // the raccoons that cheer for the bear jump
     // the quest was completed: the raccoons go on cheering for a while
@@ -63,6 +64,13 @@ class Quest {
    * The name of the animal that offers the quest (partner 0)
    */
   virtual const char* GetSpeaker() const = 0;
+  /**
+   * @return Whose words are in the conversation when this is the speaker (empty
+   * for a place)
+   */
+  virtual std::string GetPartnerName(int partner) const {
+    return partner == 0 ? GetSpeaker() : "";
+  }
   /**
    * @return Who or what the bear can talk to on the quest: 0 is the animal that
    * offers it, further ones are places

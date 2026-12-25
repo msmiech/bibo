@@ -9,6 +9,7 @@ namespace scene {
 class Dialog;
 class Honeycombs;
 class OpenSea;
+class OpeningQuest;
 class RaceQuest;
 class SalmonQuest;
 class StonesQuest;
@@ -81,6 +82,8 @@ struct HudSource {
   // A goal outside of the quests, and the seconds left for it (0: any time)
   std::string goal;
   float goal_time = 0.0f;
+  // How the game begins (nullptr: nothing of it is shown)
+  const scene::OpeningQuest* opening = nullptr;
 };
 
 /**

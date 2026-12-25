@@ -285,21 +285,7 @@ void Encounters::UpdateWhale(float time_delta, Effects& effects,
   if (effect_time_ > 0.0f) {
     const vec3 hole = position_ + direction_ * (0.62f * kWhaleScale) +
                       kUp * (0.12f * kWhaleScale);
-    for (int i = 0; i < 5; ++i) {
-      Effects::Particle mist;
-      mist.position = hole;
-      mist.velocity = vec3(math::Uniform(random_, -0.9f, 0.9f),
-                           math::Uniform(random_, 6.0f, 12.0f),
-                           math::Uniform(random_, -0.9f, 0.9f));
-      mist.color = vec3(0.85f, 0.93f, 1.0f);
-      mist.opacity = 0.5f;
-      mist.start_size = 0.3f;
-      mist.end_size = math::Uniform(random_, 1.0f, 1.9f);
-      mist.lifetime = math::Uniform(random_, 1.0f, 1.9f);
-      mist.drag = 1.5f;
-      mist.gravity = 2.5f;
-      effects.Add(mist);
-    }
+    effects.Blow(hole, 1.0f);
   }
   if (time_ >= kWhaleTime) {
     effects.Spray(position_ - direction_ * (0.7f * kWhaleScale), 1.0f);

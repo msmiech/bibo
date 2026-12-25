@@ -8,6 +8,7 @@
 #include "../Scene/Honeycombs.hpp"
 #include "../Scene/Notices.hpp"
 #include "../Scene/OpenSea.hpp"
+#include "../Scene/OpeningQuest.hpp"
 #include "../Scene/RaceQuest.hpp"
 #include "../Scene/SalmonQuest.hpp"
 #include "../Scene/StonesQuest.hpp"
@@ -171,11 +172,20 @@ string DescribeWay(glm::vec3 way, glm::vec3 camera_forward) {
 Hud BuildHud(const HudSource& source) {
   Hud hud;
   hud.prompt = source.prompt;
+  const bool can_skip = source.opening && source.opening->CanSkip();
+  if (can_skip) {
+    hud.prompt = "Skip";
+  }
   if (!hud.prompt.empty()) {
-    hud.prompt_key = source.gamepad ? "X" : "E";
+    hud.prompt_key = !source.gamepad ? "E" : can_skip ? "A" : "X";
   }
   hud.objective = source.stones.GetObjective();
-  const bool by_chance = hud.objective.empty() && !source.goal.empty();
+  const bool in_opening = source.opening && source.opening->IsActive();
+  if (in_opening) {
+    hud.objective = source.opening->GetObjective();
+  }
+  const bool by_chance =
+      !in_opening && hud.objective.empty() && !source.goal.empty();
   if (by_chance) {
     hud.objective = source.goal;
   }
@@ -186,6 +196,11 @@ Hud BuildHud(const HudSource& source) {
       hud.objective_detail +=
           (hud.objective_detail.empty() ? "" : "   ") +
           to_string(static_cast<int>(std::ceil(source.goal_time))) + " s";
+    }
+    if (in_opening && source.opening->GetWhaleProgress() > 0.0f) {
+      hud.objective_detail = to_string(static_cast<int>(
+                                 100.0f * source.opening->GetWhaleProgress())) +
+                             " %";
     }
   }
   ShowFindings(hud, source);
@@ -237,6 +252,10 @@ Hud BuildHud(const HudSource& source) {
     } else {
       ShowResult(hud, source.stones);
     }
+  }
+  if (source.opening && source.opening->GetCompletedAge() < kBannerTime) {
+    SetBanner(hud, "The whale is free!",
+              "The island is all yours. Go wherever you like.", true);
   }
   return hud;
 }

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Happening.hpp"
+#include "OpeningQuest.hpp"
 #include "RaceQuest.hpp"
 #include "SalmonQuest.hpp"
 #include "StonesQuest.hpp"
@@ -14,7 +15,7 @@ namespace scene {
  * Something the animals did (for the sounds)
  */
 enum class AnimalEvent {
-  kRaccoonChatter,  // Chonk while it talks, the raccoons that cheer
+  kRaccoonChatter,  // raccoons that talk or cheer
   kSplash           // the bear fell into the water
 };
 
@@ -22,8 +23,9 @@ enum class AnimalEvent {
  * Something that happened in the scene: on a quest, by an animal or on the
  * adventures of the bear outside of the quests
  */
-using SceneEvent = std::variant<RaceQuest::Event, SalmonQuest::Event,
-                                StonesQuest::Event, AnimalEvent, Happening>;
+using SceneEvent =
+    std::variant<OpeningQuest::Event, RaceQuest::Event, SalmonQuest::Event,
+                 StonesQuest::Event, AnimalEvent, Happening>;
 
 /**
  * What happened in the scene since it was taken last (e.g. for the sounds and

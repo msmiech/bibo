@@ -30,6 +30,9 @@ TEST_CASE("Every state of the game has its music", "[audio][rules]") {
   Run(director, {.main_menu = true}, 1.0f);
   CHECK(director.GetTrack() == Track::kMenu);
 
+  // The game begins with the music of the menu, until the sun rises
+  CHECK(Run(director, {.dawn = true}, 20.0f) == 0);
+
   // The menu and the quests change the music at once
   director.Update(kStep, {});
   CHECK(director.GetTrack() == Track::kIsland);

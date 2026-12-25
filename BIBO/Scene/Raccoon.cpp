@@ -27,6 +27,12 @@ const float kRearAngle = 1.15f, kSitUpright = 0.85f, kHipDrop = 0.085f,
             kSitDrop = 0.03f;
 // The hind feet stand this far in front of the hips when it is upright
 const float kFeetForward = 0.1f;
+// It waits a bit less upright than it cheers, and leans into it when it pushes
+const float kWaitUpright = 0.92f, kPushUpright = 0.72f;
+// It goes on when the spot it was sent to is this far away again
+const float kFollowGap = 1.2f;
+// Cosine of the angle to where it goes: from there on it walks straight ahead
+const float kFacing = 0.98f;
 const float kSoundDuration = 0.15f;
 const float kHopDuration = 0.35f, kHopHeight = 0.18f;
 const float kJumpDuration = 0.6f, kJumpHeight = 0.55f;
@@ -99,9 +105,9 @@ Raccoon::Raccoon(Ground ground, std::uint32_t seed, float girth)
 void Raccoon::Reset() {
   random_.seed(seed_);
   time_ = activity_time_ = 0.0f;
-  talking_ = false;
-  talk_blend_ = mouth_ = nod_ = stride_ = speed_ = turn_ = head_yaw_ =
-      head_pitch_ = 0.0f;
+  talking_ = pushing_ = blocked_ = false;
+  push_blend_ = talk_blend_ = mouth_ = nod_ = stride_ = speed_ = turn_ =
+      head_yaw_ = head_pitch_ = 0.0f;
   mouth_time_ = hop_time_ = jump_time_ = -1.0f;
   next_hop_ = Uniform(random_, 0.3f, 1.0f);
   next_act_ = Uniform(random_, 3.0f, 6.0f);
@@ -149,6 +155,8 @@ void Raccoon::ChooseAct() {
     StartAct(choice < 0.5f    ? Act::kWash
              : choice < 0.78f ? Act::kRubBelly
                               : Act::kYawn);
+  } else if (activity_ == Activity::kWaiting && !talking_ && !pushing_) {
+    StartAct(choice < 0.7f ? Act::kGreet : Act::kWave);
   }
 }
 
@@ -167,13 +175,12 @@ float Raccoon::GetSpin() const {
   return act_ == Act::kSpin ? kTau * Smooth(act_time_ / kSpinDuration) : 0.0f;
 }
 
-void Raccoon::ComeAndCheer(glm::vec2 from, glm::vec2 spot) {
+void Raccoon::AppearAt(glm::vec2 position, glm::vec2 look_at) {
   float height = 0.0f;
-  ground_(from, height);
-  origin_ = from;
-  target_ = spot;
-  position_ = glm::vec3(from.x, height, from.y);
-  yaw_ = std::atan2(spot.x - from.x, spot.y - from.y);
+  ground_(position, height);
+  origin_ = target_ = position;
+  position_ = glm::vec3(position.x, height, position.y);
+  yaw_ = std::atan2(look_at.x - position.x, look_at.y - position.y);
   rear_ = 0.0f;
   hop_time_ = jump_time_ = -1.0f;
   act_ = Act::kNone;
@@ -181,7 +188,45 @@ void Raccoon::ComeAndCheer(glm::vec2 from, glm::vec2 spot) {
   speed_ = turn_ = 0.0f;
   feet_.Place({position_, glm::angleAxis(yaw_, kUp)},
               [](glm::vec3 foot) { return foot; });
+  SetActivity(Activity::kWaiting);
+}
+
+void Raccoon::ComeAndCheer(glm::vec2 from, glm::vec2 spot) {
+  AppearAt(from, spot);
+  target_ = spot;
   SetActivity(Activity::kComing);
+}
+
+void Raccoon::GoTo(glm::vec2 spot, float speed) {
+  if (!IsVisible()) {
+    return;
+  }
+  target_ = spot;
+  going_speed_ = speed;
+  if (activity_ == Activity::kGoing) {
+    return;
+  }
+  const float gap = glm::distance(spot, math::Flat(position_));
+  if (activity_ != Activity::kWaiting) {
+    SetActivity(Activity::kWaiting);
+  }
+  if (blocked_ && glm::distance(spot, blocked_spot_) < kFollowGap) {
+    return;
+  }
+  if (gap > kFollowGap) {
+    blocked_ = false;
+    act_ = Act::kNone;
+    SetActivity(Activity::kGoing);
+  }
+}
+
+void Raccoon::LeaveTo(glm::vec2 woods) {
+  if (IsVisible()) {
+    origin_ = target_ = woods;
+    act_ = Act::kNone;
+    pushing_ = false;
+    SetActivity(Activity::kLeaving);
+  }
 }
 
 void Raccoon::Leave() {
@@ -251,7 +296,9 @@ bool Raccoon::Walk(float time_delta, float speed) {
                               std::min(pace * time_delta, distance);
   float height;
   if (!ground_(next, height)) {
-    return true;  // e.g. the water: it stays where it is
+    // E.g. the water: it stays where it is, but it may still be turning away
+    // from it
+    return std::cos(difference) > kFacing;
   }
   position_ = glm::vec3(
       next.x,
@@ -337,9 +384,36 @@ void Raccoon::Update(float time_delta, glm::vec3 bear) {
         }
       }
       break;
+    case Activity::kGoing:
+      walking = !Walk(time_delta, going_speed_);
+      if (!walking) {
+        blocked_ = glm::distance(target_, math::Flat(position_)) > kFollowGap;
+        blocked_spot_ = target_;
+        SetActivity(Activity::kWaiting);
+        next_act_ = Uniform(random_, 0.4f, 2.0f);
+      }
+      break;
+    case Activity::kWaiting:
+      upright = pushing_ ? kPushUpright : kWaitUpright;
+      attentive = true;
+      TurnTo(bear_yaw, kTurnRate, time_delta);
+      // It waves every now and then: come on!
+      if (act_ == Act::kNone && !talking_ && jump_time_ < 0.0f) {
+        next_act_ -= time_delta;
+        if (next_act_ <= 0.0f) {
+          ChooseAct();
+          next_act_ = Uniform(random_, 2.0f, 5.0f);
+        }
+      }
+      break;
     case Activity::kHidden:
       break;
   }
+  push_blend_ = Approach(
+      push_blend_,
+      pushing_ && activity_ == Activity::kWaiting && jump_time_ < 0.0f ? 1.0f
+                                                                       : 0.0f,
+      0.15f, time_delta);
   attentive_ = attentive;
   Advance(hop_time_, kHopDuration, time_delta);
   Advance(jump_time_, kJumpDuration, time_delta);
@@ -453,7 +527,8 @@ std::vector<glm::mat4> Raccoon::GetPose() const {
   pose.sway = stride_ * 0.07f * std::sin(cycle) + 0.1f * dance;
   pose.bend = -stride_ * 0.1f * std::sin(cycle) + 0.1f * turn_ * stride_ -
               0.12f * dance;
-  pose.roll = stride_ * 0.04f * std::sin(cycle + 0.6f);
+  pose.roll = stride_ * 0.04f * std::sin(cycle + 0.6f) +
+              0.05f * push_blend_ * std::sin(time_ * 5.0f);
   pose.shift = glm::vec3(0.018f * dance,
                          -kHipDrop * upright - kSitDrop * sitting +
                              stride_ * 0.016f * std::abs(std::sin(cycle)) -
@@ -544,6 +619,11 @@ std::vector<glm::mat4> Raccoon::GetPose() const {
           shoulder +
               glm::vec3(0.02f, -0.12f + 0.03f * punch, 0.02f + 0.24f * punch),
           -0.1f, 0.0f);
+    // Both paws against the whale, it puts its weight into it
+    const float shove = 0.5f + 0.5f * std::sin(time_ * 5.0f + 0.6f * phase);
+    blend(push_blend_,
+          shoulder + glm::vec3(0.015f, -0.19f - 0.03f * shove, 0.1f), 0.5f,
+          0.0f);
     blend(jump, shoulder + glm::vec3(0.07f, -0.05f, 0.25f), 0.25f, -0.2f);
     // Stretched to the sides when it yawns
     blend(0.8f * yawn, shoulder + glm::vec3(0.13f, -0.14f, 0.08f), -0.3f,

@@ -44,7 +44,8 @@ struct Settings {
   bool invert_camera_y = false;  // pushing the mouse or stick up looks down
 
   // HUD
-  bool show_frame_time = true;
+  // For developers: frames per second, drawn objects, the streamed world
+  bool show_debug_info = false;
   bool show_help = false;
 
   // Sound

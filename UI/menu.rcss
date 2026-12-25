@@ -1,8 +1,13 @@
 /*
- * Style of the main, pause and settings menu. RCSS is the CSS dialect of RmlUi, see https://mikke89.github.io/RmlUiDoc/
- * Sizes are given in dp: the game scales the menus so that the window is always 720dp high, whatever its resolution.
+ * Style of the main, pause and settings menu and of the help. RCSS is the CSS dialect of RmlUi, see
+ * https://mikke89.github.io/RmlUiDoc/
+ * Sizes are given in dp: the game scales the menus so that the window is always 720dp high (and at least 800dp wide),
+ * whatever its resolution. Only font effects are in pixels, see the end of this file.
  *
- * Colors: text #e4edf6, secondary text #93a7bb, accent #74c7ff, panels #0a121e
+ * A storybook: wooden boards, pages of parchment and chunky golden letters. Nothing is an image, the wood, the paw prints
+ * and the nails are gradients.
+ * Colors: gold #ffc63d (light #ffe9a8, dark #e8801e), plum outlines #2a1236, wood #b9783c #8a5428 #5a3219,
+ * parchment #f7e7c1 (dark #e6cd96), ink #4a2a14 (light #76512f), leaf green #6fae3a
  */
 
 body
@@ -13,7 +18,7 @@ body
 	font-weight: normal;
 	font-style: normal;
 	font-size: 18dp;
-	color: #e4edf6;
+	color: #4a2a14;
 }
 
 div, p, h1, h2
@@ -21,61 +26,146 @@ div, p, h1, h2
 	display: block;
 }
 
+/* ---------- Materials ---------- */
+
+/* Boards: the light from above, the grain, a dark edge */
+.wood
+{
+	border: 4dp #3d2010;
+	border-radius: 22dp 18dp 24dp 16dp;
+	decorator: repeating-linear-gradient(87deg, #3d201000 0dp, #3d201038 3dp, #3d201000 7dp, #ffd89a14 12dp, #3d201026 16dp, #3d201000 23dp),
+		linear-gradient(to bottom, #b9783c 0%, #8a5428 45%, #6b3c1d 100%);
+	box-shadow: 0dp 10dp 0dp #2a123690, 0dp 3dp 0dp #ffd89a60 inset;
+}
+/* A page of an old book: darker at the edges */
+.page
+{
+	border: 2dp #a87b45;
+	border-radius: 12dp 16dp 10dp 14dp;
+	background-color: #f7e7c1;
+	box-shadow: 0dp 0dp 26dp #b9783c70 inset;
+}
+/* The title of a panel hangs over its upper edge */
+.ribbon
+{
+	position: absolute;
+	top: -42dp;
+	left: 50%;
+	width: 300dp;
+	height: 62dp;
+	margin-left: -154dp;
+	z-index: 1;
+	border: 4dp #2a1236;
+	border-radius: 14dp;
+	decorator: linear-gradient(to bottom, #8b4bb0 0%, #64308a 60%, #4c2170 100%);
+	box-shadow: 0dp 6dp 0dp #2a123690, 0dp 3dp 0dp #e2b6ff70 inset;
+	text-align: center;
+	transform: rotate(-1.5deg);
+}
+.ribbon h1
+{
+	line-height: 60dp;
+	font-size: 34dp;
+	letter-spacing: 3dp;
+	color: #ffc63d;
+}
+
 /* Keyboard keys in the hints, e.g. Esc */
 .hints
 {
-	font-size: 14dp;
-	color: #93a7bb;
+	font-size: 16dp;
+	color: #76512f;
 }
 .key
 {
 	display: inline-block;
-	min-width: 12dp;
-	margin: 0 6dp 0 18dp;
-	padding: 2dp 6dp;
-	border: 1dp #93a7bb80;
-	border-radius: 4dp;
-	font-size: 13dp;
+	min-width: 14dp;
+	margin: 0 7dp 0 20dp;
+	padding: 2dp 8dp 3dp;
+	border: 2dp #76512f;
+	border-bottom-width: 4dp;
+	border-radius: 7dp;
+	background-color: #fff6dd;
+	font-size: 15dp;
 	text-align: center;
-	color: #e4edf6;
+	color: #4a2a14;
 }
-.key.first
+.key.first, .key.joined
 {
 	margin-left: 0;
 }
 
-/* Buttons of the main and pause menu. The focused button is highlighted, the mouse moves the focus to the button under it. */
+/*
+ * Buttons are boards. The focused one turns golden, grows and gets the paw print, the mouse moves the focus to the button
+ * under it.
+ */
 button
 {
 	display: block;
+	position: relative;
 	box-sizing: border-box;
-	width: 300dp;
-	margin: 4dp 0;
-	padding: 11dp 20dp;
-	border-left: 4dp #74c7ff00;
-	border-radius: 3dp;
-	font-size: 22dp;
+	width: 310dp;
+	height: 58dp;
+	margin: 0 0 14dp;
+	border: 3dp #3d2010;
+	border-radius: 14dp 10dp 16dp 9dp;
+	decorator: radial-gradient(circle 4dp at 14dp 50%, #2f180c 80%, #2f180c00 100%),
+		radial-gradient(circle 4dp at 290dp 50%, #2f180c 80%, #2f180c00 100%),
+		repeating-linear-gradient(3deg, #3d201000 0dp, #3d201030 3dp, #3d201000 6dp, #ffd89a18 10dp, #3d201000 17dp),
+		linear-gradient(to bottom, #c98a4b 0%, #a4672f 50%, #82491f 100%);
+	box-shadow: 0dp 5dp 0dp #2a1236a0, 0dp 2dp 0dp #ffe2b080 inset;
+	line-height: 52dp;
+	font-size: 25dp;
 	letter-spacing: 2dp;
-	text-transform: uppercase;
-	color: #b4c4d4;
+	text-align: center;
+	color: #ffeecb;
 	tab-index: auto;
 	nav: vertical;
 	cursor: pointer;
-	transition: color background-color border-left-color 0.15s cubic-out;
+	transition: transform 0.22s back-out;
 }
 button:focus
 {
+	border-color: #6d2f0a;
+	decorator: linear-gradient(to bottom, #ffe58c 0%, #ffc02e 45%, #ee8b1c 100%);
+	box-shadow: 0dp 6dp 0dp #2a1236b0, 0dp 3dp 0dp #fffbe0d0 inset;
 	color: #ffffff;
-	background-color: #74c7ff24;
-	border-left-color: #74c7ff;
+	transform: scale(1.08);
 }
 button:active
 {
-	background-color: #74c7ff40;
+	decorator: linear-gradient(to bottom, #f0a52a 0%, #ee8b1c 100%);
+	transform: scale(1.02);
+}
+
+/* The paw print: a pad and four toes */
+.paw
+{
+	display: none;
+	position: absolute;
+	top: 9dp;
+	left: 14dp;
+	width: 34dp;
+	height: 34dp;
+	decorator: radial-gradient(ellipse 9dp 7dp at 17dp 23dp, #6d2f0a 88%, #6d2f0a00 100%),
+		radial-gradient(ellipse 3.6dp 4.4dp at 5.5dp 15dp, #6d2f0a 82%, #6d2f0a00 100%),
+		radial-gradient(ellipse 3.6dp 4.8dp at 12.5dp 8dp, #6d2f0a 82%, #6d2f0a00 100%),
+		radial-gradient(ellipse 3.6dp 4.8dp at 21.5dp 8dp, #6d2f0a 82%, #6d2f0a00 100%),
+		radial-gradient(ellipse 3.6dp 4.4dp at 28.5dp 15dp, #6d2f0a 82%, #6d2f0a00 100%);
+}
+button:focus .paw
+{
+	display: block;
+	animation: 0.7s sine-in-out infinite alternate paw;
+}
+@keyframes paw
+{
+	from { transform: rotate(-14deg) scale(0.94); }
+	to { transform: rotate(10deg) scale(1.08); }
 }
 
 
-/* ---------- Main menu: column on the left, the scene stays visible on the right ---------- */
+/* ---------- Main menu: a signpost on the left, the island on the right ---------- */
 
 #main-menu .side
 {
@@ -84,80 +174,107 @@ button:active
 	bottom: 0;
 	left: 0;
 	box-sizing: border-box;
-	width: 640dp;
-	padding: 100dp 0 0 72dp;
-	decorator: linear-gradient(to right, #07101cf2 0%, #07101cd9 55%, #07101c00 100%);
+	width: 620dp;
+	padding: 62dp 0 0 64dp;
+	overflow: hidden;
+	decorator: linear-gradient(to right, #2a1236d9 0%, #2a1236a0 50%, #2a123600 100%);
 }
 #main-menu .title
 {
-	font-size: 54dp;
-	line-height: 1.1;
-	letter-spacing: 4dp;
-	text-transform: uppercase;
-	color: #ffffff;
-	font-effect: shadow(0dp 3dp #00000099);
+	width: 480dp;
+	font-size: 78dp;
+	line-height: 86dp;
+	letter-spacing: 3dp;
+	color: #ffe27a;
+	/* Thick golden letters with a plum outline that is deeper at the bottom: copies of the letters next to each other */
+	filter: drop-shadow(#ffc63d 1.5dp 0dp) drop-shadow(#ffc63d -1.5dp 0dp) drop-shadow(#ffc63d 0dp 1.5dp) drop-shadow(#ffc63d 0dp -1.5dp) drop-shadow(#2a1236 3.5dp 0dp) drop-shadow(#2a1236 -3.5dp 0dp) drop-shadow(#2a1236 0dp 3.5dp) drop-shadow(#2a1236 0dp -3.5dp) drop-shadow(#2a1236 0dp 5dp);
 }
-#main-menu .accent
+#main-menu .title .line
 {
-	width: 72dp;
-	height: 4dp;
-	margin: 22dp 0 18dp;
-	border-radius: 2dp;
-	background-color: #74c7ff;
+	position: relative;
+	height: 86dp;
+}
+#main-menu .title .first
+{
+	transform: rotate(-4deg);
+}
+#main-menu .title .second
+{
+	margin-left: 34dp;
+	transform: rotate(-2deg);
+}
+#main-menu .title .shade
+{
+	position: absolute;
+	top: 0;
+	left: 0;
+	color: #f08a1e;
+	mask-image: linear-gradient(to bottom, #00000000 35%, #000000 78%);
 }
 #main-menu .tagline
 {
-	width: 400dp;
-	margin-bottom: 44dp;
-	font-size: 17dp;
-	line-height: 1.45;
-	color: #93a7bb;
+	width: 420dp;
+	margin: 26dp 0 30dp 4dp;
+	font-size: 19dp;
+	line-height: 1.4;
+	color: #fff1cf;
+}
+#main-menu .signpost
+{
+	position: relative;
+	width: 330dp;
+	padding-top: 14dp;
+}
+#main-menu .post
+{
+	position: absolute;
+	top: 0;
+	left: 142dp;
+	width: 28dp;
+	height: 2000dp;
+	border: 3dp #3d2010;
+	border-radius: 8dp;
+	decorator: linear-gradient(to right, #9a602e 0%, #7a4620 55%, #54301a 100%);
+}
+#main-menu button
+{
+	margin-bottom: 20dp;
 }
 #main-menu .hints
 {
 	position: absolute;
-	bottom: 40dp;
-	left: 72dp;
+	right: 36dp;
+	bottom: 28dp;
+	padding: 8dp 18dp;
+	border: 2dp #a87b45;
+	border-radius: 12dp;
+	background-color: #f7e7c1e8;
 }
 
 
-/* ---------- Pause menu: dialog in the middle of the dimmed scene ---------- */
+/* ---------- Pause menu: a board with a page in the middle of the dimmed scene ---------- */
 
-#pause-menu
+#pause-menu, #settings
 {
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	background-color: #050b1499;
+	background-color: #2a123680;
 }
 .dialog
 {
-	width: 380dp;
-	padding: 36dp 40dp 28dp;
-	border: 1dp #ffffff1a;
-	border-radius: 10dp;
-	background-color: #0a121eeb;
-	box-shadow: 0dp 16dp 48dp #000000a0;
+	position: relative;
+	width: 420dp;
+	padding: 16dp;
+}
+.dialog .page
+{
+	padding: 44dp 36dp 22dp;
 	text-align: center;
 }
-.dialog h1
+.dialog button
 {
-	margin-bottom: 26dp;
-	font-size: 34dp;
-	letter-spacing: 6dp;
-	text-transform: uppercase;
-}
-.dialog button, .panel-footer button
-{
-	width: 100%;
-	border: 1dp #ffffff1f;
-	border-radius: 6dp;
-	text-align: center;
-	transition: color background-color border-color 0.15s cubic-out;
-}
-.dialog button:focus, .panel-footer button:focus
-{
-	border-color: #74c7ff;
+	margin-left: 15dp;
 }
 .dialog .hints
 {
@@ -165,44 +282,23 @@ button:active
 }
 
 
-/* ---------- Settings menu: panel with a scrollable list of settings ---------- */
+/* ---------- Settings menu: a scrollable page with the settings on a board ---------- */
 
-#settings
-{
-	display: flex;
-	justify-content: center;
-	align-items: center;
-	background-color: #050b14b3;
-}
 .panel
 {
 	position: relative;
-	width: 680dp;
-	height: 640dp;
-	border: 1dp #ffffff1a;
-	border-radius: 10dp;
-	background-color: #0a121ef2;
-	box-shadow: 0dp 8dp 24dp #000000a0;
-}
-.panel-header
-{
-	box-sizing: border-box;
-	height: 72dp;
-	padding: 0 32dp;
-	border-bottom: 1dp #ffffff14;
-	line-height: 72dp;
-	font-size: 28dp;
-	letter-spacing: 4dp;
-	text-transform: uppercase;
+	width: 700dp;
+	height: 610dp;
+	margin-top: 32dp;
 }
 .panel-content
 {
 	position: absolute;
-	top: 72dp;
-	bottom: 72dp;
-	left: 0;
-	right: 0;
-	padding: 0 24dp 16dp;
+	top: 28dp; /* below the ribbon, which would hide the settings scrolled under it */
+	bottom: 78dp;
+	left: 16dp;
+	right: 16dp;
+	padding: 4dp 22dp 16dp;
 	overflow: hidden auto;
 }
 .panel-footer
@@ -212,45 +308,64 @@ button:active
 	left: 0;
 	right: 0;
 	box-sizing: border-box;
-	height: 72dp;
-	padding: 0 32dp;
-	border-top: 1dp #ffffff14;
+	height: 78dp;
+	padding: 0 26dp;
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
 }
+.panel-footer .hints
+{
+	color: #ffeecb;
+}
 .panel-footer button
 {
-	width: 160dp;
+	width: 200dp;
+	height: 48dp;
 	margin: 0;
-	padding: 8dp 0;
-	font-size: 16dp;
+	decorator: linear-gradient(to bottom, #c98a4b 0%, #a4672f 50%, #82491f 100%);
+	line-height: 42dp;
+	font-size: 21dp;
+}
+.panel-footer button:focus
+{
+	decorator: linear-gradient(to bottom, #ffe58c 0%, #ffc02e 45%, #ee8b1c 100%);
+}
+.panel-footer .paw
+{
+	top: 4dp;
 }
 
 h2
 {
-	margin: 22dp 8dp 6dp;
-	font-size: 13dp;
-	letter-spacing: 3dp;
-	text-transform: uppercase;
-	color: #74c7ff;
+	margin: 20dp 10dp 6dp;
+	padding-bottom: 3dp;
+	border-bottom: 2dp #c79a5c;
+	font-size: 21dp;
+	letter-spacing: 1dp;
+	color: #64308a;
 }
 .row
 {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
-	height: 40dp;
-	padding: 0 8dp;
-	border-radius: 4dp;
+	height: 42dp;
+	padding: 0 10dp;
+	border-radius: 10dp;
 }
 .row:hover
 {
-	background-color: #ffffff0a;
+	background-color: #e6cd9680;
+}
+/* The row of the focused setting (the focus also applies to the parents of an element) */
+.row:focus
+{
+	background-color: #ffc63d90;
 }
 .row.disabled .label, .hint, .value
 {
-	color: #93a7bb;
+	color: #76512f;
 }
 /* data-visible would only hide an element, but keep its space in the layout */
 .hidden
@@ -259,138 +374,151 @@ h2
 }
 .hint
 {
-	font-size: 14dp;
+	font-size: 15dp;
 }
 
 /* Checkboxes look like switches: the knob is a radial gradient */
 input.checkbox
 {
-	width: 44dp;
-	height: 24dp;
-	border-radius: 12dp;
-	background-color: #ffffff26;
-	decorator: radial-gradient(circle 9dp at 12dp 12dp, #e4edf6 80%, #e4edf600 100%);
+	box-sizing: border-box;
+	width: 54dp;
+	height: 30dp;
+	border: 3dp #4a2a14;
+	border-radius: 15dp;
+	background-color: #b99a68;
+	decorator: radial-gradient(circle 10dp at 12dp 12dp, #fff6dd 84%, #fff6dd00 100%);
 	tab-index: auto;
 	nav: vertical;
 	cursor: pointer;
 }
 input.checkbox:checked
 {
-	background-color: #74c7ff;
-	decorator: radial-gradient(circle 9dp at 32dp 12dp, #ffffff 80%, #ffffff00 100%);
+	background-color: #6fae3a;
+	decorator: radial-gradient(circle 10dp at 36dp 12dp, #ffffff 84%, #ffffff00 100%);
 }
 input.checkbox:focus
 {
-	box-shadow: 0dp 0dp 0dp 2dp #74c7ff80;
+	box-shadow: 0dp 0dp 0dp 3dp #e8801e;
 }
 input.checkbox:disabled
 {
-	opacity: 0.35;
+	opacity: 0.4;
 	cursor: unavailable;
 }
 
 /* Drop-down lists: the arrow is a triangle drawn with the border */
 select
 {
-	width: 230dp;
-	height: 32dp;
-	font-size: 16dp;
+	z-index: 0;
+	width: 240dp;
+	height: 34dp;
+	font-size: 17dp;
 	tab-index: auto;
 	nav: vertical;
 	cursor: pointer;
+}
+/* The open list covers the drop-down lists below it */
+select:focus
+{
+	z-index: 1;
 }
 select selectvalue
 {
 	box-sizing: border-box;
 	width: auto;
-	height: 32dp;
+	height: 34dp;
 	padding: 0 36dp 0 12dp;
-	border: 1dp #ffffff26;
-	border-radius: 5dp;
-	background-color: #ffffff14;
-	line-height: 30dp;
+	border: 3dp #76512f;
+	border-radius: 9dp;
+	background-color: #fff6dd;
+	line-height: 28dp;
 }
-select:hover selectvalue, select:focus selectvalue
+select:hover selectvalue
 {
-	border-color: #74c7ff;
+	border-color: #4a2a14;
+}
+select:focus selectvalue
+{
+	border-color: #e8801e;
 }
 select selectarrow
 {
+	z-index: 1;
 	width: 0;
 	height: 0;
 	margin: 13dp 14dp 0 0;
-	border-width: 7dp 6dp 0 6dp;
-	border-color: #93a7bb #93a7bb00 #93a7bb00 #93a7bb00;
+	border-width: 9dp 7dp 0 7dp;
+	border-color: #76512f #76512f00 #76512f00 #76512f00;
 }
 select selectbox
 {
 	margin-top: 4dp;
-	padding: 4dp 0;
-	border: 1dp #ffffff26;
-	border-radius: 5dp;
-	background-color: #121d2d;
-	box-shadow: 0dp 8dp 24dp #00000080;
+	padding: 5dp 0;
+	border: 3dp #76512f;
+	border-radius: 9dp;
+	background-color: #fff6dd;
+	box-shadow: 0dp 5dp 0dp #2a123660;
 	max-height: 260dp;
 }
 select selectbox option
 {
 	padding: 6dp 12dp;
-	color: #c9d6e3;
+	color: #4a2a14;
 }
 select selectbox option:hover
 {
-	background-color: #74c7ff33;
-	color: #ffffff;
+	background-color: #e6cd96;
 }
 select selectbox option:checked
 {
-	color: #74c7ff;
+	background-color: #ffc63d;
 }
 
 /* Apply button of the display settings */
 input.button
 {
-	padding: 6dp 18dp;
-	border-radius: 5dp;
-	background-color: #74c7ff;
-	font-size: 14dp;
-	letter-spacing: 2dp;
-	text-transform: uppercase;
-	color: #0a121e;
+	padding: 5dp 20dp 6dp;
+	border: 3dp #35591a;
+	border-radius: 10dp;
+	decorator: linear-gradient(to bottom, #8fcb52 0%, #5b9a2b 100%);
+	font-size: 17dp;
+	color: #ffffff;
 	tab-index: auto;
 	nav: vertical;
 	cursor: pointer;
 }
 input.button:focus
 {
-	box-shadow: 0dp 0dp 0dp 2dp #ffffffb0;
+	border-color: #e8801e;
 }
 input.button:disabled
 {
-	background-color: #ffffff1a;
-	color: #93a7bb80;
+	border-color: #b99a68;
+	background-color: #dcc592;
+	decorator: none;
+	color: #8f6f45;
 	cursor: arrow;
 }
 
 scrollbarvertical
 {
-	width: 6dp;
-	margin-right: 6dp;
+	width: 12dp;
+	margin: 12dp 6dp;
 }
 scrollbarvertical slidertrack
 {
-	border-radius: 3dp;
-	background-color: #ffffff0d;
+	border-radius: 6dp;
+	background-color: #d9bd84;
 }
 scrollbarvertical sliderbar
 {
-	min-height: 32dp;
-	border-radius: 3dp;
-	background-color: #ffffff40;
+	min-height: 40dp;
+	border-radius: 6dp;
+	background-color: #8a5428;
 }
 scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active
 {
-	background-color: #ffffff70;
+	background-color: #e8801e;
 }
 scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc
 {
@@ -401,3 +529,73 @@ scrollbarhorizontal
 {
 	height: 0;
 }
+
+
+/* ---------- Help: a small page next to the game (F1), the player goes on playing ---------- */
+
+#help
+{
+	pointer-events: none;
+}
+#help .card
+{
+	position: absolute;
+	top: 96dp;
+	left: 24dp;
+	width: 250dp;
+	padding: 8dp;
+}
+#help .page
+{
+	padding: 0 6dp 12dp;
+}
+#help h2
+{
+	margin-top: 12dp;
+}
+#help .line
+{
+	margin: 7dp 10dp 0;
+}
+#help .action
+{
+	font-size: 16dp;
+}
+#help .keys
+{
+	font-size: 14dp;
+	color: #76512f;
+}
+
+
+/*
+ * Outlines of the letters: a dark one, on the headings and buttons also a narrow one in the color of the letters that makes
+ * them thicker and rounder. RmlUi takes the sizes of font effects as pixels, so they follow the size of the window here (1x
+ * is a height of 720 pixels).
+ */
+button { font-effect: outline(2px #3d1a0a); }
+button:focus { font-effect: outline(2px #6d2f0a), outline(1px #ffffff); }
+.ribbon h1 { font-effect: outline(3px #2a1236), outline(1px #ffc63d); }
+#main-menu .tagline { font-effect: outline(2px #2a1236); }
+input.button { font-effect: outline(1px #35591a); }
+@media (min-resolution: 0.8x)
+{
+	button { font-effect: outline(2px #3d1a0a), outline(1px #ffeecb); }
+}
+@media (min-resolution: 1.4x)
+{
+	button { font-effect: outline(3px #3d1a0a), outline(1px #ffeecb); }
+	button:focus { font-effect: outline(3px #6d2f0a), outline(1px #ffffff); }
+	.ribbon h1 { font-effect: outline(4px #2a1236), outline(2px #ffc63d); }
+	#main-menu .tagline { font-effect: outline(3px #2a1236); }
+	input.button { font-effect: outline(2px #35591a); }
+}
+@media (min-resolution: 2.4x)
+{
+	button { font-effect: outline(7px #3d1a0a), outline(2px #ffeecb); }
+	button:focus { font-effect: outline(7px #6d2f0a), outline(2px #ffffff); }
+	.ribbon h1 { font-effect: outline(9px #2a1236), outline(3px #ffc63d); }
+	#main-menu .tagline { font-effect: outline(5px #2a1236); }
+	input.button { font-effect: outline(3px #35591a); }
+}
+input.button:disabled { font-effect: none; }

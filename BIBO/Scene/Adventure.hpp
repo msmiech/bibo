@@ -89,6 +89,11 @@ class Adventure {
   Adventure& operator=(const Adventure&) = delete;
 
   /**
+   * Behind the main menu nobody plays: nothing is found, counted or shown and
+   * no encounter begins, only the butterflies and the effects go on
+   */
+  void SetPlaying(bool playing) { playing_ = playing; }
+  /**
    * @param events What happened on the quests in this frame
    */
   void Update(float time_delta, const Situation& situation,
@@ -168,6 +173,7 @@ class Adventure {
 
   std::string visited_;  // per point of interest: "1" if the bear was there
   glm::vec3 bear_ = glm::vec3(0.0f);
+  bool playing_ = true;
   bool on_quest_ = false;
   bool at_sea_ = false;  // on or close to the water
   bool told_about_sea_ = false;

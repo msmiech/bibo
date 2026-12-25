@@ -2,6 +2,7 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -74,6 +75,7 @@ void TextRendering();
 void Cleanup();
 void Draw();
 void Update(float time_delta);
+void UpdateMainMenuScene(float time_delta);
 void GameLoop();
 void PlayDemoFrame(int frame);
 void ShowMessage(const string& text, float seconds = 3.0f);
@@ -152,10 +154,13 @@ __declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;  // NOLINT
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;    // NOLINT
 }
 #endif
-// The help, the frame time and the messages
+// The debug information and the messages
 unique_ptr<render::TextRenderer> text_renderer;
 // What the quests show in this frame
 ui::Hud hud;
+// The camera swings slowly around the bear behind the main menu
+float main_menu_time = 0;
+bool recenter_camera = false;  // back behind the bear when the game starts
 string last_message = "";
 float message_time_left = 0;
 
@@ -191,9 +196,6 @@ int main(int argc, char** argv) {
   if (!demo_path.empty() || recording) {
     fixed_time_step = 1.0f / fps;
     use_saved_settings = false;
-    // It would show the fixed time step instead of the time it takes to draw a
-    // frame
-    settings.show_frame_time = false;
   }
   if (!demo_path.empty()) {
     demo_script = make_unique<DemoScript>();
@@ -389,9 +391,8 @@ void Init(GLFWwindow* window) {
       make_unique<Scene>(window, main_shader.get(), physics_world.get());
   game_scene->SetViewportSize(window_width, window_height);
   LoadProgress();
-  // The scene stands still behind the main menu. Simulating the first second
-  // (without input) lets the bear land on the ground and the camera follow it,
-  // as at the start of the game.
+  // Simulating the first second (without input) lets the bear land on the
+  // ground and the camera follow it before the main menu shows them
   for (int i = 0; i < 60; ++i) {
     game_scene->Update(1.0f / 60.0f);
   }
@@ -428,6 +429,8 @@ void ApplyGraphicsSettings() {
 void OnMenuAction(ui::MenuAction action) {
   switch (action) {
     case ui::MenuAction::kStart:
+      recenter_camera = true;
+      [[fallthrough]];
     case ui::MenuAction::kResume:
       ResumeGame();
       break;
@@ -442,6 +445,7 @@ void OnMenuAction(ui::MenuAction action) {
       // Start in the main menu begins a new run
       game_scene->Restart();
       game_state = kMainMenu;
+      main_menu_time = 0;
       menu->ShowMainMenu();
       break;
     case ui::MenuAction::kGraphicsChanged:
@@ -612,8 +616,11 @@ void GameLoop() {
 
     message_time_left = std::max(0.0f, message_time_left - time_delta);
 
-    // Do game logic here, the game stands still while a menu is open
-    if (game_state == kPlaying) {
+    // Do game logic here, the game stands still while it is paused
+    if (game_state == kMainMenu) {
+      main_shader->Enable();
+      UpdateMainMenuScene(std::min(time_delta, kMaxTimeStep));
+    } else if (game_state == kPlaying) {
       main_shader->Enable();
       Update(std::min(time_delta, kMaxTimeStep));
       vector<SceneEvent> events = game_scene->TakeEvents();
@@ -688,9 +695,29 @@ void PlayDemoFrame(int frame) {
 
 void Update(float time_delta) {
   // WASD moves the free camera (L) instead of the bear
-  game_scene->Update(time_delta,
-                     controls->ReadPlayerInput(time_delta, settings,
-                                               !game_scene->IsCameraLocked()));
+  input::PlayerInput player = controls->ReadPlayerInput(
+      time_delta, settings, !game_scene->IsCameraLocked());
+  player.recenter = player.recenter || recenter_camera;
+  recenter_camera = false;
+  game_scene->GetAdventure().SetPlaying(true);
+  game_scene->Update(time_delta, player);
+}
+
+/**
+ * The island lives behind the main menu: the bear waits, the animals go on with
+ * what they do and the camera swings slowly to both sides
+ */
+void UpdateMainMenuScene(float time_delta) {
+  const float angle = 0.4f, rate = 0.15f;  // radians, radians per second
+  input::PlayerInput player;
+  float before = std::sin(main_menu_time * rate);
+  main_menu_time += time_delta;
+  player.look.x = angle * (std::sin(main_menu_time * rate) - before);
+  game_scene->GetAdventure().SetPlaying(false);
+  game_scene->LockCamera();  // L and WASD fly the camera only during the game
+  game_scene->Update(time_delta, player);
+  game_scene->LockCamera();
+  game_scene->TakeEvents();  // no messages and sounds before the game starts
 }
 
 // The sound of something that happened on the race
@@ -903,6 +930,7 @@ void UpdateHud() {
                       .goal_time = found ? found->time_left : 0.0f});
   hud.visible = game_state != kMainMenu;
   menu->SetHud(hud);
+  menu->SetHelpVisible(settings.show_help && game_state == kPlaying);
 }
 
 /**
@@ -1053,23 +1081,16 @@ void TextRendering() {
   if (game_state == kMainMenu) {
     return;  // the main menu covers the HUD
   }
-  if (settings.show_help) {
-    const char* const help[] = {
-        "WASD or arrow keys / left stick to run",
-        "Mouse / right stick to look around, wheel to zoom",
-        "SPACE / Cross or A to jump (hold to jump higher)",
-        "E / Square or X to talk, R to restart",
-        "Bober the beaver at the start has a race for you!",
-        "Mishka at the largest pool wants you to go fishing",
-        "Chonk the raccoon at the trailhead wonders about the standing stones"};
-    // A line per tenth of the window, below the frame time
-    float y = 0.8f;
-    for (const char* line : help) {
-      DrawText(line, vec2(0.1f, y), 0.6f, vec3(0.5f, 0.8f, 0.2f));
-      y -= 0.1f;
+  if (settings.show_help && !menu->HasHelp()) {
+    float y = 0.75f;  // below the debug information
+    for (const ui::HelpLine& line : ui::GetHelp()) {
+      DrawText(line.keys + (line.gamepad.empty() ? "" : " or " + line.gamepad) +
+                   ": " + line.action,
+               vec2(0.1f, y), 0.5f, vec3(0.95f, 0.85f, 0.4f));
+      y -= 0.06f;
     }
   }
-  if (settings.show_frame_time) {
+  if (settings.show_debug_info) {
     const vec3 color(0.9f, 0.5f, 0.5f);
     DrawText("FPS: " + to_string(1.f / time_delta).substr(0, 4),
              vec2(0.1f, 0.9f), 0.6f, color);
@@ -1092,11 +1113,12 @@ void TextRendering() {
     }
     DrawText("Chunks: " + to_string(world.drawn_chunks) + " drawn (LOD " +
                  lods + ")  Plants: " + to_string(world.drawn_instances) +
-                 "  Jobs: " + to_string(world.streaming.pending_jobs) +
-                 "  Animals: " + to_string(animals.drawn) + "/" +
+                 "  Jobs: " + to_string(world.streaming.pending_jobs),
+             vec2(0.1f, 0.855f), 0.4f, color);
+    DrawText("Animals: " + to_string(animals.drawn) + "/" +
                  to_string(animals.animals) + " drawn, " +
                  to_string(animals.moved) + " moved",
-             vec2(0.1f, 0.855f), 0.4f, color);
+             vec2(0.1f, 0.815f), 0.4f, color);
   }
 
   if (!menu->HasHud()) {
@@ -1125,7 +1147,7 @@ void HandleFKey(int key) {
       settings.show_help = !settings.show_help;
       break;
     case GLFW_KEY_F2:
-      Toggle(settings.show_frame_time, "Frame/time display");
+      Toggle(settings.show_debug_info, "Debug information");
       break;
     case GLFW_KEY_F3:
       Toggle(settings.wireframe, "Wireframe mode");

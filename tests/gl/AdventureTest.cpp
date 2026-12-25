@@ -103,6 +103,28 @@ TEST_CASE("What the bear finds is counted, saved and survives a restart",
   }
 }
 
+TEST_CASE("Behind the main menu nothing is found and nothing happens by chance",
+          "[gl][scene][adventure]") {
+  Game game;
+  Adventure& found = game.Found();
+  found.SetPlaying(false);
+  game.Run(Encounters::kFirst + 10.0f);
+  CHECK(found.GetEncounters().GetKind() == Encounters::Kind::kNone);
+  game.Put(found.GetHoneycombs().GetSpot(0), vec3(0.0f, 0.0f, 1.0f));
+  game.Run(0.2f);
+  CHECK(found.GetHoneycombs().GetCollectedCount() == 0);
+  CHECK(found.GetAchievements().GetUnlockedCount() == 0);
+  CHECK(found.GetNotice() == nullptr);
+
+  // The time until the first encounter begins with the game
+  game.scene.Restart();
+  found.SetPlaying(true);
+  game.Run(Encounters::kFirst - 1.0f);
+  CHECK(found.GetEncounters().GetKind() == Encounters::Kind::kNone);
+  game.Run(10.0f);
+  CHECK(found.GetEncounters().GetKind() != Encounters::Kind::kNone);
+}
+
 TEST_CASE("The bear climbs out of the water onto the ice floes",
           "[gl][scene][adventure]") {
   Game game;

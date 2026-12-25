@@ -18,21 +18,22 @@ using std::cout;
 using std::endl;
 using std::function;
 using std::max;
+using std::min;
 using std::string;
 using std::to_string;
 using std::vector;
 
 namespace {
-// The menus are laid out for a height of 720 dp, which is scaled to the height
-// of the framebuffer
-const float kLayoutHeight = 720.0f;
+// The menus are laid out for a window of 720 dp height that is at least 800 dp
+// wide
+const float kLayoutHeight = 720.0f, kMinLayoutWidth = 800.0f;
 
 // Settings that are applied to the game as soon as they are changed in the
 // settings menu
 const char* const kGraphicsVariables[] = {
     "vsync",          "hdr",          "bloom",        "shadows",
     "normal_mapping", "transparency", "ground_fog",   "bilinear_filtering",
-    "mipmapping",     "wireframe",    "world_detail", "show_frame_time",
+    "mipmapping",     "wireframe",    "world_detail", "show_debug_info",
     "show_help",      "music",        "sound_effects"};
 
 /**
@@ -62,6 +63,23 @@ class ConsoleSystemInterface : public SystemInterface_GLFW {
   }
 };
 }  // namespace
+
+const vector<HelpLine>& GetHelp() {
+  static const vector<HelpLine> kHelp = {
+      {"WASD / Arrows", "Left stick", "Run"},
+      {"Mouse", "Right stick", "Look around"},
+      {"Mouse wheel", "", "Zoom"},
+      {"Space", "Cross / A", "Jump (hold: higher)"},
+      {"E", "Square / X", "Talk"},
+      {"R", "", "Restart"},
+      {"Esc", "Options / Start", "Pause"},
+      {"F1", "", "Show or hide this page"}};
+  return kHelp;
+}
+
+float MenuScale(int width, int height) {
+  return min(height / kLayoutHeight, width / kMinLayoutWidth);
+}
 
 struct Menu::Impl : public Rml::EventListener {
   Impl(GLFWwindow* window, Settings& settings,
@@ -114,6 +132,11 @@ struct Menu::Impl : public Rml::EventListener {
   Rml::DataModelHandle hud_model;
   Rml::ElementDocument* hud_document = nullptr;
   Hud hud;
+
+  // The controls (F1), next to the HUD
+  Rml::ElementDocument* help_document = nullptr;
+  vector<HelpLine> help = GetHelp();
+  bool help_visible = false;
 };
 
 Menu::Impl::Impl(GLFWwindow* window, Settings& settings,
@@ -152,6 +175,7 @@ Menu::Impl::Impl(GLFWwindow* window, Settings& settings,
   settings_menu = LoadDocument("UI/settings.rml");
   // Not a menu: it gets no input and stays under the menus
   hud_document = context->LoadDocument("UI/hud.rml");
+  help_document = context->LoadDocument("UI/help.rml");
 }
 
 Menu::Impl::~Impl() {
@@ -185,7 +209,7 @@ void Menu::Impl::BindDataModel() {
   constructor.Bind("mipmapping", &settings.mipmapping);
   constructor.Bind("wireframe", &settings.wireframe);
   constructor.Bind("world_detail", &settings.world_detail);
-  constructor.Bind("show_frame_time", &settings.show_frame_time);
+  constructor.Bind("show_debug_info", &settings.show_debug_info);
   constructor.Bind("show_help", &settings.show_help);
   constructor.Bind("camera_sensitivity", &settings.camera_sensitivity);
   constructor.Bind("invert_camera_y", &settings.invert_camera_y);
@@ -203,6 +227,14 @@ void Menu::Impl::BindDataModel() {
       pending_actions.push_back(menu_action);
     };
   };
+  if (auto line = constructor.RegisterStruct<HelpLine>()) {
+    line.RegisterMember("keys", &HelpLine::keys);
+    line.RegisterMember("gamepad", &HelpLine::gamepad);
+    line.RegisterMember("action", &HelpLine::action);
+  }
+  constructor.RegisterArray<vector<HelpLine>>();
+  constructor.Bind("help", &help);
+
   constructor.BindEventCallback("start", action(MenuAction::kStart));
   constructor.BindEventCallback("resume", action(MenuAction::kResume));
   constructor.BindEventCallback("quit", action(MenuAction::kQuit));
@@ -402,7 +434,7 @@ void Menu::Impl::Resize(int width, int height) {
   }
   render_interface.SetViewport(width, height);
   context->SetDimensions(Rml::Vector2i(width, height));
-  context->SetDensityIndependentPixelRatio(height / kLayoutHeight);
+  context->SetDensityIndependentPixelRatio(MenuScale(width, height));
 }
 
 Menu::Menu(GLFWwindow* window, Settings& settings,
@@ -431,6 +463,22 @@ void Menu::SetHud(const Hud& hud) {
   menu.hud = hud;
   menu.hud_model.DirtyAllVariables();
 }
+
+void Menu::SetHelpVisible(bool visible) {
+  Impl& menu = *impl_;
+  if (!menu.help_document || visible == menu.help_visible) {
+    return;
+  }
+  if (visible) {
+    menu.help_document->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+    menu.help_document->PushToBack();  // under the menus
+  } else {
+    menu.help_document->Hide();
+  }
+  menu.help_visible = visible;
+}
+
+bool Menu::HasHelp() const { return impl_->help_document != nullptr; }
 
 bool Menu::HasHud() const {
   return impl_->hud_document != nullptr && impl_->hud_model;
@@ -518,7 +566,8 @@ void Menu::Update() {
 }
 
 void Menu::Render() {
-  if (!impl_->context || (!impl_->visible_menu && !impl_->hud.visible)) {
+  if (!impl_->context ||
+      (!impl_->visible_menu && !impl_->hud.visible && !impl_->help_visible)) {
     return;
   }
   impl_->render_interface.BeginFrame();

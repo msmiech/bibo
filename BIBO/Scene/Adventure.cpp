@@ -362,7 +362,8 @@ void Adventure::Update(float time_delta, const Situation& situation,
   AnswerQuests(situation, position, events);
 
   // The honey: a card for what it gives, otherwise the number pops up
-  const bool can_collect = standing && situation.in_control;
+  const bool in_control = playing_ && situation.in_control;
+  const bool can_collect = standing && in_control;
   for (int index : honeycombs_.Update(time_delta, position, can_collect)) {
     const vec3 at = honeycombs_.GetSpot(index);
     effects_.Burst(at, kHoney, 26, 5.5f);
@@ -396,6 +397,9 @@ void Adventure::Update(float time_delta, const Situation& situation,
   roaming.roaming = can_collect && !situation.on_quest;
   encounters_.Update(time_delta, roaming, effects_, happenings_);
   ambience_.Update(time_delta, position, effects_);
+  if (!playing_) {
+    return;
+  }
   CountHappenings(first);
 
   // The whale counts once it was seen
@@ -435,7 +439,7 @@ void Adventure::Update(float time_delta, const Situation& situation,
     glitter_time_ = 0.0f;
     effects_.Glitter(position - kUp * 0.3f, kGold, 0.7f);
   }
-  notices_.Update(time_delta, situation.in_control);
+  notices_.Update(time_delta, in_control);
   pop_.time_left = std::max(0.0f, pop_.time_left - time_delta);
 }
 

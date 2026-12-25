@@ -16,6 +16,7 @@ add_executable(bibo_tests
 	unit/AnimalsTest.cpp
 	unit/AnimationTest.cpp
 	unit/CharacterControllerTest.cpp
+	unit/CrystalTest.cpp
 	unit/DemoScriptTest.cpp
 	unit/EffectsTest.cpp
 	unit/EncountersTest.cpp

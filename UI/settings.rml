@@ -8,10 +8,11 @@
 	Graphics settings are applied as soon as they change, the window mode and resolution with the Apply button.
 -->
 <body id="settings" data-model="menu">
-	<div class="panel wood">
-		<div class="ribbon"><h1>Settings</h1></div>
+	<div class="panel glass">
+		<div class="comb"/>
+		<div class="plate"><h1>Settings</h1></div>
 
-		<div class="page panel-content">
+		<div class="panel-content">
 			<h2>Display</h2>
 			<div class="row">
 				<span class="label">Window mode</span>

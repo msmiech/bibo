@@ -5,9 +5,10 @@
 </head>
 <!-- data-model: variables and events (data-event-click) of the game, see BIBO/UI/Menu.cpp -->
 <body id="pause-menu" data-model="menu">
-	<div class="dialog wood">
-		<div class="ribbon"><h1>Paused</h1></div>
-		<div class="page">
+	<div class="dialog glass">
+		<div class="comb"/>
+		<div class="plate"><h1>Paused</h1></div>
+		<div>
 			<button autofocus data-event-click="resume"><span class="paw"/>Resume</button>
 			<button data-event-click="restart"><span class="paw"/>Restart</button>
 			<button data-event-click="settings"><span class="paw"/>Settings</button>

@@ -53,6 +53,7 @@ const std::vector<ShaderProgram>& GameShaderPrograms() {
       {"Shader/vegetation_depth.vert", "Shader/depth_shader.frag"},
       {"Shader/water.vert", "Shader/water.frag"},
       {"Shader/snow.vert", "Shader/snow.frag"},
+      {"Shader/particle.vert", "Shader/particle.frag"},
       {"Shader/fullscreen.vert", "Shader/ground_fog_field.frag"},
       // Post processing (BIBO/Render/Renderer.cpp)
       {"Shader/fullscreen.vert", "Shader/bright_pass.frag"},

@@ -32,5 +32,6 @@ Thumbs.db
 Desktop.ini
 .DS_Store
 
-# Saved by the settings menu of the game
+# Saved by the game
 settings.cfg
+progress.cfg

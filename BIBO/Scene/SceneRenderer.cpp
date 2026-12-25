@@ -51,12 +51,14 @@ void UploadSkin(const Skinned& skinned, BearRenderer& renderer,
 
 SceneRenderer::SceneRenderer(Shader* main_shader, Camera& camera,
                              world::World& world, const Actors& actors,
+                             const Adventure& adventure,
                              const vector<unique_ptr<Geometry>>& geometries,
                              const vector<unique_ptr<Geometry>>& arrows)
     : main_shader_(main_shader),
       camera_(camera),
       world_(world),
       actors_(actors),
+      adventure_(adventure),
       geometries_(geometries),
       arrows_(arrows) {
   depth_shader_ = make_unique<Shader>("Shader/depth_shader.vert",
@@ -66,6 +68,7 @@ SceneRenderer::SceneRenderer(Shader* main_shader, Camera& camera,
   bear_renderer_ = make_unique<BearRenderer>(
       fur_shaders_, actors.GetBear().GetModel(), Bear::kStrandCount);
   creatures_ = make_unique<CreatureRenderer>();
+  effects_renderer_ = make_unique<EffectsRenderer>();
   hedgehog_renderer_ =
       make_unique<HedgehogRenderer>(fur_shaders_, actors.GetHedgehogs().size());
 
@@ -202,6 +205,7 @@ void SceneRenderer::Place(const QuestDirector& quests) {
       creatures_->Add(part.model, part.position, part.rotation, part.scale);
     }
   }
+  adventure_.Place(*creatures_, camera_.GetPosition());
 }
 
 render::CameraView SceneRenderer::GetCameraView() {
@@ -327,8 +331,9 @@ void SceneRenderer::DrawMain(const render::RenderSettings& settings) {
     mishka_renderer_->DrawShaded(context, mishka.GetBoundsCenter());
   }
 
-  // 4. Transparent: the water, the falling snow
+  // 4. Transparent: the water, the falling snow, the effects
   world_.DrawTransparent(settings.transparency, eye);
+  effects_renderer_->Draw(adventure_.GetEffects().GetParticles());
   glActiveTexture(GL_TEXTURE0);
 }
 

@@ -46,6 +46,29 @@ enum class CreatureModel {
   kSeagullWingInnerRight,
   kSeagullWingOuterLeft,
   kSeagullWingOuterRight,
+  // What there is to find (TreasureMeshes): a piece of honeycomb and a fallen
+  // star, both with a radius of 1, facing +Z
+  kHoneycomb,
+  kStar,
+  // A bottle with a letter in it, from its bottom at y = -1 to its cork at 1
+  kBottle,
+  // The chest of the captain: the origin on the ground, the lock at +Z, and its
+  // lid (origin at its hinge, kChestHinge of the chest)
+  kChest,
+  kChestLid,
+  // An ice floe with a radius of about 1, the origin at the water line. The
+  // bear walks on the same mesh.
+  kIceFloe,
+  // The dolphin and the whale, 2 long from the snout to the flukes. The tail
+  // has its origin at its joint (kDolphinTailJoint, kWhaleTailJoint).
+  kDolphin,
+  kDolphinTail,
+  kWhale,
+  kWhaleTail,
+  // The left wings of two kinds of butterflies (origin at the body, they reach
+  // to x = 1), turned around +Z they are the right ones
+  kButterflyWingOrange,
+  kButterflyWingBlue,
   kCount
 };
 constexpr int kCreatureModelCount = static_cast<int>(CreatureModel::kCount);
@@ -65,6 +88,10 @@ constexpr float kSeagullStandHeight = 0.19f;
 constexpr glm::vec3 kSeagullNeck(0.0f, 0.05f, 0.135f);
 constexpr glm::vec3 kSeagullHinge(0.0f, 0.032f, 0.088f);
 constexpr glm::vec3 kSeagullHip(0.03f, -0.045f, -0.01f);
+
+constexpr glm::vec3 kChestHinge(0.0f, 0.42f, -0.36f);
+constexpr float kDolphinTailJoint = -0.4f;
+constexpr float kWhaleTailJoint = -0.4f;
 
 /**
  * Generated, the same every time

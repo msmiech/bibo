@@ -15,7 +15,7 @@ build of a session.
 | Path | Content |
 | --- | --- |
 | `BIBO/Main.cpp` | Window, game loop, game state (main menu, playing, paused), help and messages, F-keys, command line |
-| `BIBO/Scene/` | The scene of a frame, quests (`Quest`, `QuestDirector`, `RaceQuest`, `SalmonQuest`, `StonesQuest`, `Dialog`), the bear (`BearCharacter`, `BearRig`), the animals, the camera, their renderers |
+| `BIBO/Scene/` | The scene of a frame, quests (`Quest`, `QuestDirector`, `RaceQuest`, `SalmonQuest`, `StonesQuest`, `Dialog`), what there is besides them (`Adventure`, `Honeycombs`, `OpenSea`, `Encounters`, `Achievements`, `Effects`), the bear (`BearCharacter`, `BearRig`), the animals, the camera, their renderers |
 | `BIBO/World/` | The generated island: `WorldGenerator`, chunks and their meshes, streaming on worker threads (`WorldStreamer`, `WorkerPool`), vegetation, water, sky |
 | `BIBO/Render/` | Frame renderer: shadow cascades, HDR, bloom, exposure, the uniforms of a frame; text; owners of OpenGL objects (`GlObject`) and state (`ScopedCapability`) |
 | `BIBO/Physics/` | Wrapper around Jolt: bodies, ray and sphere casts, character controller, ragdoll |
@@ -69,8 +69,8 @@ Rules for agents (and everyone else):
 - **The words `Failed`, `Could not`, `ERROR`, `not complete` and `below 4.3` on the console mean an error:** the smoke
   test fails when the game prints them. Use `WARNING:` (and other words) for what the game can go on without.
 - **Workflows:** do not change their triggers, `permissions` or the release steps unless that is the task.
-- **Scratch files** (demo scripts, recordings, frames, logs, experiments) stay outside of the repository. `settings.cfg`
-  and build folders are not committed.
+- **Scratch files** (demo scripts, recordings, frames, logs, experiments) stay outside of the repository. `settings.cfg`,
+  `progress.cfg` and build folders are not committed.
 - **Several checkouts at once:** worktrees of this repository are often in use side by side, each with a running game.
   Build and run only in the build folder of your own checkout, never stop games by their name (they are all `BIBO.exe`),
   and do not use a bare `git stash` (the stash is shared by all worktrees).

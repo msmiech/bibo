@@ -11,21 +11,26 @@ add_executable(bibo_tests
 	TestSupport.cpp
 	TestSupport.hpp
 	# Game logic, no assets or graphics card needed
+	unit/AchievementsTest.cpp
 	unit/AnimalMotionTest.cpp
 	unit/AnimalsTest.cpp
 	unit/AnimationTest.cpp
 	unit/CharacterControllerTest.cpp
 	unit/DemoScriptTest.cpp
+	unit/EffectsTest.cpp
+	unit/EncountersTest.cpp
 	unit/FoliageTest.cpp
 	unit/FramePacerTest.cpp
 	unit/FramePoolTest.cpp
 	unit/FurTest.cpp
 	unit/GameRulesTest.cpp
 	unit/GroundFogTest.cpp
+	unit/HoneycombsTest.cpp
 	unit/HudTest.cpp
 	unit/InputTest.cpp
 	unit/MathTest.cpp
 	unit/MusicTest.cpp
+	unit/OpenSeaTest.cpp
 	unit/PhysicsWorldTest.cpp
 	unit/QuestTest.cpp
 	unit/RagdollTest.cpp
@@ -42,10 +47,12 @@ add_executable(bibo_tests
 	assets/AssetFilesTest.cpp
 	assets/BearCharacterTest.cpp
 	assets/BearModelTest.cpp
+	assets/PlacesTest.cpp
 	assets/TrackAssetTest.cpp
 	assets/TrackPhysicsTest.cpp
 	assets/WorldTest.cpp
 	# Need an OpenGL 4.3 context, skipped if there is none (e.g. no display)
+	gl/AdventureTest.cpp
 	gl/CameraTest.cpp
 	gl/ControlsTest.cpp
 	gl/GroundFogRenderTest.cpp

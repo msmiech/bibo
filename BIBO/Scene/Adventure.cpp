@@ -190,7 +190,13 @@ void Adventure::AnswerQuests(const Situation& situation, vec3 bear,
     PopUp(text);
   };
   for (const SceneEvent& event : events) {
-    if (const auto* race = std::get_if<RaceQuest::Event>(&event)) {
+    if (const auto* opening = std::get_if<OpeningQuest::Event>(&event)) {
+      if (*opening == OpeningQuest::Event::kCompleted) {
+        completed();
+        achievements_.Add(Statistic::kRescues);
+        unsaved_ = true;
+      }
+    } else if (const auto* race = std::get_if<RaceQuest::Event>(&event)) {
       switch (*race) {
         case RaceQuest::Event::kAccepted:
           accepted();
@@ -370,7 +376,9 @@ void Adventure::Update(float time_delta, const Situation& situation,
   // The honey: a card for what it gives, otherwise the number pops up
   const bool in_control = playing_ && situation.in_control;
   const bool can_collect = standing && in_control;
-  for (int index : honeycombs_.Update(time_delta, position, can_collect)) {
+  opening_ = situation.opening;
+  for (int index :
+       honeycombs_.Update(time_delta, position, can_collect && !opening_)) {
     const vec3 at = honeycombs_.GetSpot(index);
     effects_.Burst(at, kHoney, 26, 5.5f);
     effects_.Ring(at, kHoney, 1.8f, false);
@@ -432,7 +440,9 @@ void Adventure::Update(float time_delta, const Situation& situation,
     achievements_.Add(Statistic::kSalmon);
     unsaved_ = true;
   }
-  VisitPlaces(position);
+  if (!situation.opening) {
+    VisitPlaces(position);
+  }
   TellAchievements();
 
   // A star makes the bear fast, but not in the race
@@ -500,7 +510,9 @@ void Adventure::Place(CreatureRenderer& creatures, vec3 eye) const {
   };
   for (int i = 0; i < honeycombs_.GetCount(); ++i) {
     const vec3 position = honeycombs_.GetPosition(i);
-    if (!honeycombs_.IsCollected(i) && close(position)) {
+    // (none in front of the camera of the main menu)
+    if (playing_ && !opening_ && !honeycombs_.IsCollected(i) &&
+        close(position)) {
       creatures.Add(CreatureModel::kHoneycomb, position,
                     honeycombs_.GetRotation(i), kHoneycombScale);
     }
@@ -527,19 +539,10 @@ void Adventure::Place(CreatureRenderer& creatures, vec3 eye) const {
                   rotation * glm::angleAxis(open, math::kLeft),
                   OpenSea::kChestScale);
   }
-  // An animal of the sea: its body, and the tail that bends at its joint
-  auto place_swimmer = [&creatures](CreatureModel body, CreatureModel tail,
-                                    float joint, vec3 position, quat rotation,
-                                    float bend, float scale) {
-    creatures.Add(body, position, rotation, scale);
-    creatures.Add(tail, position + rotation * vec3(0.0f, 0.0f, joint * scale),
-                  rotation * glm::angleAxis(bend, math::kLeft), scale);
-  };
   for (const OpenSea::Dolphin& dolphin : sea_.GetDolphins()) {
     if (dolphin.visible) {
-      place_swimmer(CreatureModel::kDolphin, CreatureModel::kDolphinTail,
-                    kDolphinTailJoint, dolphin.position, dolphin.rotation,
-                    dolphin.bend, OpenSea::kDolphinScale);
+      creatures.AddDolphin(dolphin.position, dolphin.rotation, dolphin.bend,
+                           OpenSea::kDolphinScale);
     }
   }
   if (encounters_.GetKind() == Encounters::Kind::kStar) {
@@ -555,10 +558,9 @@ void Adventure::Place(CreatureRenderer& creatures, vec3 eye) const {
     const float pitch = encounters_.GetWhalePitch();
     const quat rotation = glm::angleAxis(std::atan2(ahead.x, ahead.z), kUp) *
                           glm::angleAxis(pitch, math::kLeft);
-    place_swimmer(CreatureModel::kWhale, CreatureModel::kWhaleTail,
-                  kWhaleTailJoint, position, rotation,
-                  0.08f * std::sin(1.4f * encounters_.GetTime()) + 0.3f * pitch,
-                  scale);
+    creatures.AddWhale(
+        position, rotation,
+        0.08f * std::sin(1.4f * encounters_.GetTime()) + 0.3f * pitch, scale);
   }
   for (const Ambience::Butterfly& butterfly : ambience_.GetButterflies()) {
     if (butterfly.scale <= 0.0f) {

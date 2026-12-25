@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Physics/Physics.hpp"
+#include "Scene/RestSpot.hpp"
 #include "Scene/Scene.hpp"
 #include "TestSupport.hpp"
 #include "World/Landmarks.hpp"
@@ -851,4 +852,145 @@ TEST_CASE("Squirrels run up the trees of the forest when the bear comes close",
   CAPTURE(chased, climbed);
   CHECK(chased > 0);
   CHECK(climbed > 0);
+}
+
+TEST_CASE("A new game begins in the den and ends on the beach",
+          "[gl][scene][opening]") {
+  using bibo::scene::BearCharacter;
+  using bibo::scene::BearRig;
+  using bibo::scene::OpeningQuest;
+  using bibo::scene::SceneStart;
+  using Stage = OpeningQuest::Stage;
+  GlContext gl;
+  AssetWorkingDirectory assets;
+  Shader main_shader("Shader/main_shader.vert", "Shader/main_shader.frag");
+  PhysicsWorld physics_world;
+  SceneStart start;
+  start.kind = SceneStart::Kind::kOpening;
+  Scene scene(&gl.Window(), &main_shader, &physics_world, start);
+  const OpeningQuest& quest = scene.GetOpeningQuest();
+  const auto& cast = scene.GetActors().GetOpeningCast();
+  const auto& places = cast.GetStage();
+  const float frame = 1.0f / 30.0f;
+
+  auto ground = [&scene](glm::vec2 point) {
+    return glm::vec3(point.x, scene.GetWorld().GetGenerator().Height(point),
+                     point.y);
+  };
+  auto bear = [&scene] {
+    const glm::vec3 position = scene.GetBear().GetPosition();
+    return glm::vec2(position.x, position.z);
+  };
+  auto put_bear = [&](glm::vec2 point, glm::vec2 direction) {
+    const glm::vec3 place =
+        ground(point) +
+        glm::vec3(0.0f, BearCharacter::GroundOffset() + 0.05f, 0.0f);
+    scene.GetWorld().EnsureCollision(place, scene.GetCamera().GetPosition());
+    scene.GetBear().GetCharacter().PlaceAt(
+        place, glm::vec3(direction.x, 0.0f, direction.y));
+  };
+  // Goes on in the conversations and moves the bear on the ground plane
+  auto play_until = [&](Stage stage, float seconds, glm::vec2 to) {
+    for (int i = 0; static_cast<float>(i) * frame < seconds; ++i) {
+      if (quest.GetStage() == stage) {
+        return true;
+      }
+      bibo::input::PlayerInput player;
+      player.confirm = i % 6 == 0;
+      const glm::vec3 ahead = scene.GetCamera().GetForward();
+      const glm::vec3 right = scene.GetCamera().GetRight();
+      const glm::vec3 way(to.x, 0.0f, to.y);
+      player.move = glm::vec2(glm::dot(way, right), glm::dot(way, ahead));
+      scene.Update(frame, player);
+    }
+    return quest.GetStage() == stage;
+  };
+  const glm::vec2 nowhere(0.0f);
+
+  // Behind the main menu the bear sleeps in its den, before dawn
+  scene.SetPlaying(false);
+  for (int i = 0; i < 60; ++i) {
+    scene.Update(frame);
+  }
+  CHECK(quest.GetStage() == Stage::kSleeping);
+  CHECK(scene.GetBear().GetCharacter().GetRig().GetIdle() ==
+        BearRig::kIdleSleep);
+  CHECK(glm::distance(bear(), places.den) < 2.0f);
+  CHECK(scene.GetDayCycle().GetHour() < 6.0f);
+  CHECK(scene.GetRestPlace().kind == SceneStart::Kind::kOpening);
+  // The camera is close to it and sees it
+  const glm::vec3 eye = scene.GetCamera().GetPosition();
+  CHECK(glm::distance(eye, scene.GetBear().GetPosition()) < 7.0f);
+
+  // The game begins right there
+  scene.SetPlaying(true);
+  REQUIRE(play_until(Stage::kFollowing, 60.0f, nowhere));
+  CHECK(glm::distance(bear(), places.den) < 2.0f);
+  put_bear(places.lookout, places.to_sea);
+  REQUIRE(play_until(Stage::kSunrise, 2.0f, nowhere));
+  REQUIRE(play_until(Stage::kDescending, 20.0f, nowhere));
+  // In front of the nose of the whale
+  put_bear(places.bay - 5.5f * places.to_sea, places.to_sea);
+  REQUIRE(play_until(Stage::kPushing, 30.0f, nowhere));
+  const glm::vec3 nose = cast.GetWhale().GetNose();
+  REQUIRE(play_until(Stage::kRescued, 60.0f, places.to_sea));
+  CHECK(glm::dot(cast.GetWhale().GetNose() - nose,
+                 glm::vec3(places.to_sea.x, 0.0f, places.to_sea.y)) > 5.0f);
+  REQUIRE(play_until(Stage::kIdle, 60.0f, nowhere));
+  CHECK(quest.HasCompleted());
+  scene.Update(frame);
+
+  // From now on the game goes on where the bear is
+  const SceneStart rest = scene.GetRestPlace();
+  REQUIRE(rest.kind == SceneStart::Kind::kPlace);
+  CHECK(glm::distance(rest.position, places.bay) < 12.0f);
+  CHECK(ground(rest.position).y >
+        scene.GetWorld().GetGenerator().GetSeaLevel());
+
+  // Back in the main menu it lies on the beach, nobody wakes it up again
+  scene.Restart();
+  scene.SetPlaying(false);
+  for (int i = 0; i < 90; ++i) {
+    scene.Update(frame);
+  }
+  CHECK_FALSE(quest.IsActive());
+  CHECK_FALSE(cast.GetWhale().IsVisible());
+  CHECK(scene.GetBear().GetCharacter().GetRig().GetIdle() == BearRig::kIdleLie);
+  CHECK(glm::distance(bear(), rest.position) <
+        bibo::scene::rest::kSearchRadius + 1.0f);
+}
+
+TEST_CASE("A saved game goes on at its place and time of the day",
+          "[gl][scene][opening]") {
+  using bibo::scene::SceneStart;
+  GlContext gl;
+  AssetWorkingDirectory assets;
+  Shader main_shader("Shader/main_shader.vert", "Shader/main_shader.frag");
+  PhysicsWorld physics_world;
+  const bibo::world::WorldGenerator& generator =
+      bibo::test::SharedWorldGenerator();
+  const bibo::world::PointOfInterest* bay =
+      generator.GetLandmarks().Find(bibo::world::PointOfInterest::Kind::kBay);
+  REQUIRE(bay);
+  SceneStart start;
+  start.kind = SceneStart::Kind::kPlace;
+  start.position = glm::vec2(bay->position.x, bay->position.z);
+  start.direction = glm::vec2(1.0f, 0.0f);
+  start.hour = 17.5f;
+  Scene scene(&gl.Window(), &main_shader, &physics_world, start);
+  scene.SetPlaying(false);
+  for (int i = 0; i < 30; ++i) {
+    scene.Update(1.0f / 30.0f);
+  }
+  CHECK(scene.GetOpeningQuest().HasCompleted());
+  CHECK_FALSE(scene.GetOpeningQuest().IsActive());
+  // The time stands still behind the menu
+  CHECK(std::abs(scene.GetDayCycle().GetHour() - start.hour) < 1e-3f);
+  const glm::vec3 bear = scene.GetBear().GetPosition();
+  CHECK(glm::distance(glm::vec2(bear.x, bear.z), start.position) <
+        bibo::scene::rest::kSearchRadius + 1.0f);
+  // What was saved is still saved when the player quits at once
+  const SceneStart rest = scene.GetRestPlace();
+  CHECK(rest.kind == SceneStart::Kind::kPlace);
+  CHECK(glm::distance(rest.position, start.position) < 1e-3f);
 }

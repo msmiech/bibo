@@ -557,6 +557,13 @@ TEST_CASE(
           CHECK(landmarks.PathDistance(Ground(position)) >
                 Landmarks::kPathHalfWidth + 0.5f);
           CHECK(landmarks.PointAt(Ground(position)) < 0);
+          if (instance.GetModel() <= Model::kPine) {
+            // The camera behind the bear is not in the branches
+            CHECK(landmarks.PathDistance(Ground(position)) >
+                  Landmarks::kPathHalfWidth +
+                      0.75f * instance.position_scale.w *
+                          bibo::world::ModelRadius(instance.GetModel()));
+          }
         } else if (landmarks.PointAt(Ground(position)) >= 0) {
           ++props[landmarks.PointAt(Ground(position))];
         }

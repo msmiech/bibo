@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "../Util/Console.hpp"
+#include "../Util/Math.hpp"
 #include "../World/Landmarks.hpp"
 #include "../World/Vegetation.hpp"
 #include "../World/World.hpp"
@@ -56,6 +57,8 @@ const float kSplashDent = 0.05f, kSplashDentPerDroplet = 0.006f;
 // with its strokes when it swims (dent per second, strokes in radians per
 // second) and the more the faster it is
 const float kWakeDepth = 0.12f, kWakeRadius = 0.6f;
+// The raccoons at the whale wade this deep into the water
+const float kRaccoonWade = 0.3f;
 const float kPaddleDent = 0.22f, kPaddleRate = 9.0f, kWakeDent = 0.5f;
 }  // namespace
 
@@ -73,6 +76,7 @@ Actors::Actors(std::unique_ptr<Bear> bear, const Homes& homes,
   InitMishka();
   InitRaccoons();
   InitWildlife();
+  InitOpening();
 }
 
 Actors::~Actors() = default;
@@ -321,6 +325,121 @@ void Actors::InitWildlife() {
   }
 }
 
+void Actors::InitOpening() {
+  using Kind = world::PointOfInterest::Kind;
+  const world::WorldGenerator* generator = &world_.GetGenerator();
+  const world::Landmarks& landmarks = generator->GetLandmarks();
+  const world::PointOfInterest* den = landmarks.Find(Kind::kDen);
+  const world::PointOfInterest* lookout = landmarks.Find(Kind::kLookout);
+  const world::PointOfInterest* bay = landmarks.Find(Kind::kBay);
+  if (!den || !lookout || !bay) {
+    util::FatalError("The island has no place for the beginning of the game");
+  }
+  OpeningCast::Stage stage;
+  stage.den = math::Flat(den->position);
+  stage.den_facing = den->facing;
+  stage.lookout = math::Flat(lookout->position);
+  stage.bay = math::Flat(bay->position);
+  stage.to_sea = world::WorldGenerator::GetBayDirection();
+  for (const world::FootPath& path : landmarks.GetPaths()) {
+    if (path.dawn_trail) {
+      const vec2 end = math::Flat(path.points.back());
+      (distance(end, stage.lookout) < distance(end, stage.bay)
+           ? stage.trail_up
+           : stage.trail_down) = path.points;
+    }
+  }
+  OpeningCast::Island island;
+  island.raccoons = [generator](vec2 position, float& height) {
+    height = generator->Height(position);
+    return height > generator->GetSeaLevel() - kRaccoonWade &&
+           generator->CaveRoofTop(position) < -1000.0f;
+  };
+  island.wild = [this](vec2 position, float& height) {
+    return WildGround(position, height);
+  };
+  island.shore = [this](vec2 position, float& height) {
+    return Shore(position, height);
+  };
+  island.surface = [generator](vec2 position) {
+    return std::max(generator->Height(position), generator->GetSeaLevel());
+  };
+  island.ground = [generator](vec2 position) {
+    return generator->Height(position);
+  };
+  island.water = [this](vec2 position) {
+    return world_.GetWaterHeight(position);
+  };
+  opening_ = make_unique<OpeningCast>(std::move(stage), island);
+
+  // The raccoons run around the bear and push next to it: they are not in its
+  // way
+  Actor raccoon;
+  raccoon.solid = false;
+  raccoon.foliage_scale = 0.8f;
+  for (Raccoon& animal : opening_->GetRaccoons()) {
+    Add(animal, raccoon);
+  }
+  Actor squirrel;
+  squirrel.solid = false;
+  for (Squirrel& animal : opening_->GetSquirrels()) {
+    Add(animal, squirrel);
+  }
+  for (Badger& animal : opening_->GetBadgers()) {
+    Add(animal, Actor());
+  }
+  Actor gull;
+  gull.solid = false;
+  gull.foliage_scale = 0.0f;
+  for (Seagull& animal : opening_->GetSeagulls()) {
+    Add(animal, gull);
+  }
+}
+
+void Actors::UpdateOpening(float time_delta, const Situation& situation,
+                           EventQueue& events) {
+  if (!situation.opening) {
+    return;
+  }
+  OpeningCast::Viewer viewer;
+  viewer.bear = bear_->GetPosition();
+  viewer.bear_head = bear_->GetCharacter().GetHeadPosition();
+  viewer.bear_direction = bear_->GetDirection();
+  viewer.bear_heading = situation.bear_heading;
+  viewer.sees = [frustum = camera_.GetViewFrustum()](vec3 point) {
+    return frustum.SphereInFrustum(point, 1.5f) != ViewFrustum::kOutside;
+  };
+  opening_->Update(time_delta, *situation.opening, viewer);
+  for (Raccoon& raccoon : opening_->GetRaccoons()) {
+    for (int i = raccoon.TakeChatters(); i > 0; --i) {
+      events.Push(AnimalEvent::kRaccoonChatter);
+    }
+  }
+}
+
+void Actors::UpdateWhaleBodies(float time_delta) {
+  const Whale& whale = opening_->GetWhale();
+  if (!whale.IsVisible()) {
+    for (physics::BodyHandle body : whale_bodies_) {
+      physics_.RemoveBody(body);
+    }
+    whale_bodies_.clear();
+    return;
+  }
+  const vector<Whale::Sphere> spheres = whale.GetColliders();
+  if (whale_bodies_.empty()) {
+    for (const Whale::Sphere& sphere : spheres) {
+      whale_bodies_.push_back(
+          physics_.CreateKinematicSphere(sphere.center, sphere.radius));
+    }
+    return;
+  }
+  for (std::size_t i = 0; i < spheres.size(); ++i) {
+    physics_.MoveKinematic(whale_bodies_[i], spheres[i].center, kNoRotation,
+                           time_delta);
+  }
+}
+
 bool Actors::WildGround(vec2 position, float& height) const {
   if (!RaccoonGround(position, height)) {
     return false;
@@ -554,7 +673,9 @@ void Actors::Update(float time_delta, const Situation& situation,
 
   UpdateMishka(time_delta, situation.talking_to == mishka_.get());
   stones_.Update(time_delta);
+  UpdateOpening(time_delta, situation, events);
   UpdateBodies(time_delta, situation.racing);
+  UpdateWhaleBodies(time_delta);
 
   // The bear splashes into the water
   int splashes = character.TakeSplashes();
@@ -650,6 +771,7 @@ void Actors::Restart() {
   // animals settle around the bear again
   fans_->Reset();
   wildlife_->Reset();
+  opening_->Reset(false);
   salmon_->Reset();
   carried_pool_ = eaten_pool_ = -1;
   cheer_linger_ = 0.0f;

@@ -15,7 +15,7 @@ build of a session.
 | Path | Content |
 | --- | --- |
 | `BIBO/Main.cpp` | Window, game loop, game state (main menu, playing, paused), help and messages, F-keys, command line |
-| `BIBO/Scene/` | The scene of a frame, quests (`Quest`, `QuestDirector`, `RaceQuest`, `SalmonQuest`, `StonesQuest`, `Dialog`), what there is besides them (`Adventure`, `Honeycombs`, `OpenSea`, `Encounters`, `Achievements`, `Effects`), the bear (`BearCharacter`, `BearRig`), the animals, the camera, their renderers |
+| `BIBO/Scene/` | The scene of a frame, quests (`Quest`, `QuestDirector`, `OpeningQuest`, `RaceQuest`, `SalmonQuest`, `StonesQuest`, `Dialog`), what there is besides them (`Adventure`, `Honeycombs`, `OpenSea`, `Encounters`, `Achievements`, `Effects`), the bear (`BearCharacter`, `BearRig`), the animals, the camera, where a game starts (`SceneStart`, `RestSpot`), their renderers |
 | `BIBO/World/` | The generated island: `WorldGenerator`, chunks and their meshes, streaming on worker threads (`WorldStreamer`, `WorkerPool`), vegetation, water, sky |
 | `BIBO/Render/` | Frame renderer: shadow cascades, HDR, bloom, exposure, the uniforms of a frame; text; owners of OpenGL objects (`GlObject`) and state (`ScopedCapability`) |
 | `BIBO/Physics/` | Wrapper around Jolt: bodies, ray and sphere casts, character controller, ragdoll |

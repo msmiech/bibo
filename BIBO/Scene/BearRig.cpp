@@ -784,9 +784,10 @@ void BearRig::UpdateLocomotion(float time_delta, const LocomotionInput& input,
     UpdateSecondary(time_delta, false);
     c = IdleControls(input, probe);
     idle_time_ += time_delta;
-    if (idle_ == kIdleLie) {
-      idle_time_ = std::fmod(idle_time_,
-                             GetIdleDuration(kIdleLie));  // lies until StopIdle
+    if (idle_ == kIdleLie || idle_ == kIdleSleep) {
+      // lies until StopIdle
+      idle_time_ =
+          std::fmod(idle_time_, GetIdleDuration(static_cast<Idle>(idle_)));
     } else if (idle_time_ >= GetIdleDuration(static_cast<Idle>(idle_))) {
       // The animation ends standing: walking starts from where the feet are
       idle_ = -1;
@@ -1346,6 +1347,28 @@ void BearRig::BuildIdleAnimations() {
     keys.push_back(at(sigh, 10.3f));
     keys.push_back(at(lying, 11.4f));
     keys.push_back(at(lying, 14.0f));
+  }
+
+  // Sleeping: the chin on the ground and the eyes closed, its back goes up and
+  // down with every deep breath
+  {
+    std::vector<IdleKey>& keys = idle_animations_[kIdleSleep];
+    IdleKey out = lying;
+    out.neck_pitch = -0.1f;
+    out.head_pitch = -0.12f;
+    out.head_roll = 0.1f;
+    out.spine_pitch = 0.0f;
+    out.face.lids = 1.0f;
+    out.face.ears_back = 0.3f;
+    IdleKey in = out;
+    in.spine_pitch = 0.09f;
+    in.neck_pitch = -0.14f;
+    in.pelvis_height += 0.015f;
+    in.face.jaw_open = 0.05f;
+    keys.push_back(at(out, 0.0f));
+    keys.push_back(at(in, 1.7f));
+    keys.push_back(at(out, 3.6f));
+    keys.push_back(at(out, 4.2f));
   }
 }
 

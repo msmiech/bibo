@@ -142,6 +142,9 @@ class SceneRenderer : public render::RenderableScene {
   std::unique_ptr<FurryRenderer> chonk_renderer_;
   bool chonk_posed_ = false;
   std::unique_ptr<FurryRenderer> fans_renderer_;
+  // The raccoons of the opening quest; Mo has its own shape
+  std::unique_ptr<FurryRenderer> helpers_renderer_;
+  std::unique_ptr<FurryRenderer> mo_renderer_;
   std::unique_ptr<FurryRenderer> squirrel_renderer_;
   std::unique_ptr<FurryRenderer> badger_renderer_;
   // All of the renderers above that draw animals with fur

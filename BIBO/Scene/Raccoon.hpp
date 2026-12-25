@@ -22,8 +22,9 @@ namespace scene {
  * at its place instead: upright on its haunches, it washes its paws, rubs its
  * belly or yawns every now and then, waves at the bear when it comes and looks
  * at it while it is close; while it talks its mouth moves with every sound and
- * it gestures with its paws. Only the behavior, the scene draws it
- * (FurryRenderer with the RaccoonModel).
+ * it gestures with its paws. Pip and Mo go where they are sent (GoTo): they
+ * lead the bear along a path, wait for it upright and wave, and push the whale.
+ * Only the behavior, the scene draws it (FurryRenderer with the RaccoonModel).
  */
 class Raccoon : public Animal, public TalkPartner {
  public:
@@ -38,7 +39,9 @@ class Raccoon : public Animal, public TalkPartner {
     kComing,    // trots out of the woods to its spot
     kCheering,  // stands up at its spot and cheers for the bear
     kLeaving,   // trots back into the woods
-    kSitting    // sits at its place (Chonk)
+    kSitting,   // sits at its place (Chonk)
+    kGoing,     // to the spot it was sent to
+    kWaiting    // there, upright, looking at the bear
   };
 
   /**
@@ -75,6 +78,24 @@ class Raccoon : public Animal, public TalkPartner {
    */
   void ComeAndCheer(glm::vec2 from, glm::vec2 spot);
   /**
+   * It is there from now on, on all fours
+   */
+  void AppearAt(glm::vec2 position, glm::vec2 look_at);
+  /**
+   * Goes to a spot (which may change all the time) and waits there
+   * @param speed It gets a bit slower before it is there
+   */
+  void GoTo(glm::vec2 spot, float speed);
+  /**
+   * While it waits: it turns to what it looks at (see Update) and pushes
+   * against it with both paws
+   */
+  void SetPushing(bool pushing) { pushing_ = pushing; }
+  /**
+   * Goes away and disappears there
+   */
+  void LeaveTo(glm::vec2 woods);
+  /**
    * Trots back to where it came from and disappears there (nothing happens if
    * it is hidden or sitting)
    */
@@ -84,7 +105,8 @@ class Raccoon : public Animal, public TalkPartner {
    */
   void SitAt(glm::vec3 position, glm::vec3 direction);
   /**
-   * @param bear Where the head of the bear is (it turns to it and looks at it)
+   * @param bear Where the head of the bear is (it turns to it and looks at
+   * it), or something else that it looks at
    */
   void Update(float time_delta, glm::vec3 bear);
   /**
@@ -122,6 +144,7 @@ class Raccoon : public Animal, public TalkPartner {
    * 0 on all fours, 1 upright on its hind legs
    */
   float GetUpright() const { return rear_; }
+  bool IsPushing() const { return push_blend_ > 0.5f; }
   float GetMouthOpen() const { return mouth_; }
   Act GetAct() const { return act_; }
   /**
@@ -191,6 +214,12 @@ class Raccoon : public Animal, public TalkPartner {
   Spring tail_side_{7.0f};
   float head_yaw_ = 0.0f, head_pitch_ = 0.0f;
   float time_ = 0.0f;
+  float going_speed_ = kTrotSpeed;  // see GoTo
+  // It could not get to this spot (e.g. it is in the water)
+  bool blocked_ = false;
+  glm::vec2 blocked_spot_ = glm::vec2(0.0f);
+  bool pushing_ = false;
+  float push_blend_ = 0.0f;
   bool talking_ = false;
   float talk_blend_ = 0.0f;
   float mouth_ = 0.0f, mouth_time_ = -1.0f;

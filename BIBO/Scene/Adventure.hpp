@@ -47,6 +47,8 @@ class Adventure {
   struct Situation {
     bool in_control = true;  // no conversation and no cutscene
     bool on_quest = false;
+    // ... on the opening quest: nothing to find or discover yet
+    bool opening = false;
     bool racing = false;
     bool ate_salmon = false;
     // Of the race that runs or ran last
@@ -128,6 +130,7 @@ class Adventure {
   const Pop& GetPop() const { return pop_; }
 
   const Effects& GetEffects() const { return effects_; }
+  Effects& GetEffects() { return effects_; }
   const Honeycombs& GetHoneycombs() const { return honeycombs_; }
   const OpenSea& GetSea() const { return sea_; }
   Encounters& GetEncounters() { return encounters_; }
@@ -175,7 +178,8 @@ class Adventure {
   glm::vec3 bear_ = glm::vec3(0.0f);
   bool playing_ = true;
   bool on_quest_ = false;
-  bool at_sea_ = false;  // on or close to the water
+  bool opening_ = false;  // no honeycombs yet
+  bool at_sea_ = false;   // on or close to the water
   bool told_about_sea_ = false;
   bool whale_seen_ = false;
   float star_power_ = 0.0f;  // seconds left

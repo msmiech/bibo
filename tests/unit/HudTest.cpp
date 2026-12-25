@@ -6,6 +6,7 @@
 #include "Scene/Honeycombs.hpp"
 #include "Scene/Notices.hpp"
 #include "Scene/OpenSea.hpp"
+#include "Scene/OpeningQuest.hpp"
 #include "Scene/RaceQuest.hpp"
 #include "Scene/SalmonQuest.hpp"
 #include "Scene/StonesQuest.hpp"
@@ -13,6 +14,7 @@
 
 using bibo::scene::Dialog;
 using bibo::scene::DialogInput;
+using bibo::scene::OpeningQuest;
 using bibo::scene::RaceQuest;
 using bibo::scene::SalmonQuest;
 using bibo::scene::StonesQuest;
@@ -324,4 +326,56 @@ TEST_CASE("A goal by chance is shown with its time, unless a quest has one",
   CHECK(BuildHud(source).objective_detail == "\u2191  10 m");
   island.stones.Talk(0);
   CHECK(BuildHud(source).objective == island.stones.quest.GetObjective());
+}
+
+TEST_CASE("The HUD leads through the opening quest", "[quest][hud][opening]") {
+  Island island;
+  Played<OpeningQuest> opening;
+  opening.quest.Begin();
+  opening.situation.guides_here = true;
+  auto show = [&](bool gamepad = false) {
+    return BuildHud({.race = island.race.quest,
+                     .fishing = island.fishing.quest,
+                     .stones = island.stones.quest,
+                     .dialog = island.dialog,
+                     .way_to_goal = vec3(0.0f, 0.0f, -10.0f),
+                     .gamepad = gamepad,
+                     .goal = "Find the fallen star",
+                     .opening = &opening.quest});
+  };
+  auto play_until = [&](OpeningQuest::Stage stage) {
+    for (int i = 0; i < 100 && opening.quest.GetStage() != stage; ++i) {
+      opening.Confirm();
+    }
+    REQUIRE(opening.quest.GetStage() == stage);
+  };
+  // Asleep there is nothing to do yet, not even by chance
+  CHECK(show().objective.empty());
+
+  play_until(OpeningQuest::Stage::kFollowing);
+  CHECK(show().objective == opening.quest.GetObjective());
+  CHECK(show().objective_detail == "\u2191  10 m");
+  CHECK(show().prompt.empty());
+
+  opening.situation.at_lookout = true;
+  opening.Update();
+  CHECK(show().prompt.empty());
+  opening.Update(OpeningQuest::kSkipDelay + 0.1f);
+  CHECK(show().prompt == "Skip");
+  CHECK(show().prompt_key == "E");
+  CHECK(show(true).prompt_key == "A");
+
+  opening.situation.at_bay = true;
+  play_until(OpeningQuest::Stage::kPushing);
+  opening.situation.whale_progress = 0.42f;
+  opening.Update();
+  CHECK(show().objective_detail == "42 %");
+
+  opening.situation.whale_progress = 1.0f;
+  opening.situation.whale_gone = true;
+  play_until(OpeningQuest::Stage::kIdle);
+  CHECK(show().banner == "The whale is free!");
+  opening.Update(30.0f);
+  CHECK(show().banner.empty());
+  CHECK(show().objective == "Find the fallen star");
 }

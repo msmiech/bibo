@@ -35,6 +35,9 @@ const float kTrustTime = 12.0f, kTrusting = 0.65f, kTrustReach = 0.35f;
 const float kClimbMin = 2.3f, kClimbMax = 3.6f, kClimbTime = 4.0f;
 // It stops this far from the bark before it jumps onto a trunk
 const float kTrunkGap = 0.45f;
+// In a gathering it goes this far at most, and looks at what is there for this
+// long (seconds)
+const float kGatheredRadius = 1.4f, kGazeMin = 4.0f, kGazeMax = 9.0f;
 
 glm::vec2 Rotate(glm::vec2 v, float angle) {
   return glm::vec2(v.x * std::cos(angle) - v.y * std::sin(angle),
@@ -54,6 +57,10 @@ Roamer::Roamer(const Habits& habits,
 void Roamer::SetActivity(Activity next) {
   activity_ = next;
   activity_time_ = 0.0f;
+}
+
+float Roamer::HomeRadius() const {
+  return gathered_ ? kGatheredRadius : habits_.home_radius;
 }
 
 void Roamer::Rest() {
@@ -87,6 +94,7 @@ bool Roamer::Settle(glm::vec2 den, std::uint32_t seed) {
   time_ = stride_ = run_ = alert_ = head_yaw_ = head_pitch_ = 0.0f;
   slope_ = lean_ = speed_ = turn_ = climb_blend_ = 0.0f;
   haste_ = trust_ = alarm_time_ = 0.0f;
+  gathered_ = false;
   leap_ = glm::vec3(0.0f);
   alarmed_ = to_tree_ = tree_tried_ = false;
   rotation_ = glm::angleAxis(yaw_, kUp);
@@ -98,11 +106,27 @@ bool Roamer::Settle(glm::vec2 den, std::uint32_t seed) {
   return true;
 }
 
+bool Roamer::Gather(glm::vec2 spot, glm::vec3 focus, std::uint32_t seed) {
+  if (!Settle(spot, seed)) {
+    return false;
+  }
+  gathered_ = true;
+  focus_ = focus;
+  yaw_ = std::atan2(focus.x - spot.x, focus.z - spot.y);
+  rotation_ = glm::angleAxis(yaw_, kUp);
+  feet_.Place({position_, rotation_},
+              [this](glm::vec3 foot) { return OntoGround(foot); });
+  SetActivity(Activity::kWatching);
+  gaze_time_ = Uniform(random_, 0.0f, kGazeMax);
+  alert_ = 1.0f;
+  return true;
+}
+
 void Roamer::Leave() { Reset(); }
 
 void Roamer::Reset() {
   SetActivity(Activity::kAway);
-  has_target_ = alarmed_ = false;
+  has_target_ = alarmed_ = gathered_ = false;
   bear_ = last_bear_ = glm::vec3(1e9f);
 }
 
@@ -184,7 +208,7 @@ bool Roamer::CanGo(glm::vec2 from, glm::vec2 to) const {
 
 bool Roamer::ChooseTarget() {
   glm::vec2 here(position_.x, position_.z);
-  bool far = glm::distance(here, den_) > 1.5f * habits_.home_radius;
+  bool far = glm::distance(here, den_) > 1.5f * HomeRadius();
   for (int attempt = 0; attempt < 12; ++attempt) {
     glm::vec2 candidate;
     if (far) {
@@ -195,8 +219,7 @@ bool Roamer::ChooseTarget() {
                              kReturnStep;
     } else {
       float angle = Uniform(random_, 0.0f, 2.0f * kPi);
-      float distance =
-          habits_.home_radius * std::sqrt(Uniform(random_, 0.0f, 1.0f));
+      float distance = HomeRadius() * std::sqrt(Uniform(random_, 0.0f, 1.0f));
       candidate = den_ + distance * glm::vec2(std::cos(angle), std::sin(angle));
     }
     if (glm::distance(candidate, here) > 1.5f && CanGo(here, candidate)) {
@@ -394,8 +417,10 @@ void Roamer::Update(float time_delta) {
   activity_time_ += time_delta;
   const glm::vec3 last_position = position_;
   const float last_yaw = yaw_;
-  glm::vec3 to_bear = bear_ - position_;
-  const float bear_distance = glm::length(Flat(to_bear));
+  // (in a gathering the bear is as good as far away)
+  glm::vec3 to_bear = (gathered_ ? focus_ : bear_) - position_;
+  const float bear_distance =
+      gathered_ ? 1e6f : glm::length(Flat(bear_ - position_));
   Sense(time_delta, bear_distance);
 
   if (activity_ != Activity::kFleeing && activity_ != Activity::kClimbing &&
@@ -418,7 +443,10 @@ void Roamer::Update(float time_delta) {
   switch (activity_) {
     case Activity::kResting:
       if (activity_time_ > rest_time_) {
-        if (ChooseTarget()) {
+        if (gathered_ && rest_count_ % 3 != 0) {
+          SetActivity(Activity::kWatching);
+          gaze_time_ = Uniform(random_, kGazeMin, kGazeMax);
+        } else if (ChooseTarget()) {
           SetActivity(Activity::kWalking);
         } else {
           rest_time_ = activity_time_ + 1.0f;  // tries again soon
@@ -433,6 +461,12 @@ void Roamer::Update(float time_delta) {
       break;
     case Activity::kWatching:
       TurnTo(bear_yaw, time_delta);
+      if (gathered_) {
+        if (activity_time_ > gaze_time_) {
+          Rest();
+        }
+        break;
+      }
       // Until the bear is clearly gone, or it got used to it
       if (activity_time_ > 1.5f && alarm_time_ <= 0.0f &&
           (bear_distance > 1.2f * habits_.wary_distance ||

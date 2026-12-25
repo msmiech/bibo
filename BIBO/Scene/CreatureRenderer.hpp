@@ -36,6 +36,14 @@ class CreatureRenderer {
   void Add(CreatureModel model, glm::vec3 position, glm::quat rotation,
            float scale);
   /**
+   * The body of a sea animal and its tail
+   * @param bend How far the tail is bent up at its joint (radians)
+   */
+  void AddDolphin(glm::vec3 position, glm::quat rotation, float bend,
+                  float scale);
+  void AddWhale(glm::vec3 position, glm::quat rotation, float bend,
+                float scale);
+  /**
    * The materials of the world must be bound (World::DrawOpaque)
    */
   void Draw();
@@ -43,6 +51,9 @@ class CreatureRenderer {
   std::size_t GetPartCount() const;
 
  private:
+  void AddSwimmer(CreatureModel body, CreatureModel tail, float joint,
+                  glm::vec3 position, glm::quat rotation, float bend,
+                  float scale);
   void Upload();
   void DrawBatches(Shader& program);
 

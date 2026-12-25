@@ -14,6 +14,8 @@
 #include "Camera.hpp"
 #include "Events.hpp"
 #include "Hedgehog.hpp"
+#include "OpeningCast.hpp"
+#include "OpeningQuest.hpp"
 #include "Raccoon.hpp"
 #include "RestingBear.hpp"
 #include "Salmon.hpp"
@@ -33,7 +35,8 @@ namespace scene {
  * raccoon at the trailhead of the foot paths, the raccoons that come out of the
  * woods to cheer for the bear, the wild animals that roam the island around the
  * bear (Wildlife: squirrels, badgers and seagulls), and the stone circle on the
- * hill. Every animal is an Actor: its collision sphere follows it in the
+ * hill, and the animals of the opening quest (OpeningCast). Every animal is an
+ * Actor: its collision sphere follows it in the
  * physics world and it pushes the plants aside, all the same way.
  *
  * Only the behavior, the scene draws them (SceneRenderer) and tells them what
@@ -73,6 +76,10 @@ class Actors {
     std::vector<bool> closed_pools;
     // The one the bear talks to (it looks at the bear), nullptr if nobody
     const TalkPartner* talking_to = nullptr;
+    // How the game begins (nullptr: without it), and where the player wants the
+    // bear to go in the world (length 0 to 1)
+    const OpeningQuest* opening = nullptr;
+    glm::vec3 bear_heading = glm::vec3(0.0f);
   };
 
   /**
@@ -107,6 +114,10 @@ class Actors {
    * The bear and the animals go back to the start (the game is restarted)
    */
   void Restart();
+  /**
+   * The animals of the opening quest take their places (or are not there)
+   */
+  void ResetOpening(bool playing) { opening_->Reset(playing); }
   /**
    * The bear touched a physics body: an animal that knocks it down (the spines
    * of the hedgehogs) does, it tumbles and gets up again (the time is lost)
@@ -150,6 +161,8 @@ class Actors {
   const Raccoon& GetChonk() const { return *chonk_; }
   const RaccoonFans& GetFans() const { return *fans_; }
   const Wildlife& GetWildlife() const { return *wildlife_; }
+  OpeningCast& GetOpeningCast() { return *opening_; }
+  const OpeningCast& GetOpeningCast() const { return *opening_; }
   StoneCircle& GetStoneCircle() { return stones_; }
   const StoneCircle& GetStoneCircle() const { return stones_; }
 
@@ -173,6 +186,16 @@ class Actors {
    * the shores
    */
   void InitWildlife();
+  /**
+   * The den, the dawn trail and the bay of the opening quest
+   */
+  void InitOpening();
+  void UpdateOpening(float time_delta, const Situation& situation,
+                     EventQueue& events);
+  /**
+   * The whale is too long for one sphere, it has a row of them
+   */
+  void UpdateWhaleBodies(float time_delta);
   /**
    * Can a squirrel or a badger walk there: dry land, not in a cave and not on
    * the floor of the race track (where the hedgehogs live and the race is run)
@@ -231,6 +254,8 @@ class Actors {
   std::unique_ptr<Raccoon> chonk_;
   std::unique_ptr<RaccoonFans> fans_;
   std::unique_ptr<Wildlife> wildlife_;
+  std::unique_ptr<OpeningCast> opening_;
+  std::vector<physics::BodyHandle> whale_bodies_;
   StoneCircle stones_;
   // All animals
   std::vector<Actor> actors_;

@@ -10,6 +10,7 @@
 #include "../Util/Math.hpp"
 #include "../World/MaterialTextures.hpp"
 #include "../World/TrackTerrain.hpp"
+#include "RestSpot.hpp"
 
 namespace bibo::scene {
 
@@ -49,6 +50,26 @@ const float kBeaverSide = -5.0f, kBeaverBehindLine = 1.5f;
 // center, so that their faces do not touch). It talks to Chonk from a bit
 // closer (it is smaller), it inspects the flat stone from closer still.
 const float kTalkSpacing = 3.6f, kChonkSpacing = 3.2f, kStoneSpacing = 2.4f;
+// On the opening quest the bear stays in front of the nose of the whale while
+// it pushes: this close to it, how quickly it goes to the middle
+const float kPushReach = 1.6f, kPushCenter = 0.9f;
+// The bear pushes when the player moves it within this angle towards the sea
+// (cosine)
+const float kPushAngle = 0.35f;
+// Behind the main menu the camera swings this slowly (radians per second, see
+// RestSpot.hpp), the bear is this far beside the middle of the picture
+const float kMenuRate = 0.16f;
+const float kMenuAside = 0.3f;
+// Shots into the distance look at a point this far away: the camera keeps clear
+// of everything between it and that point
+const float kLookAhead = 4.0f;
+// On its way from the lookout to the bay the camera flies in an arc this high
+const float kFlightHeight = 6.0f;
+// A place to rest: the bear stands this close to the ground of the height field
+// (not on a rock), this high above the sea
+const float kRestHeight = 0.5f, kRestAboveSea = 0.5f;
+// ... and this far inland from the middle of the bay after the opening quest
+const float kRestInland = 6.0f;
 // The race is lost when the bear is this deep in the water (its paws)
 const float kInWaterDepth = 0.35f;
 
@@ -72,8 +93,11 @@ Geometry* Scene::AddGeometry(const aiScene* track, const char* node_name,
 }
 
 Scene::Scene(GLFWwindow* window, Shader* shader,
-             physics::PhysicsWorld* physics_world)
-    : main_shader_(shader), physics_world_(physics_world) {
+             physics::PhysicsWorld* physics_world, const Start& start)
+    : main_shader_(shader),
+      physics_world_(physics_world),
+      start_(start),
+      rest_place_(start) {
   shader->Enable();
 
   // All geometries are nodes of the same scene file, which is only loaded once
@@ -128,6 +152,7 @@ Scene::Scene(GLFWwindow* window, Shader* shader,
   renderer_ =
       make_unique<SceneRenderer>(main_shader_, *camera_, *world_, *actors_,
                                  *adventure_, geometries_, arrows_);
+  BeginStory();
   camera_->SnapBehind(CameraTarget());
   world_->FinishLoading(camera_->GetPosition(), GetBear().GetPosition(),
                         kWorldLoadingTimeout);
@@ -204,16 +229,68 @@ Actors::Homes Scene::InitStart(Bear& bear) {
                                          (kBeaverSide > 0.0f ? -1.0f : 1.0f) +
                                      0.6f * behind);
 
-  // The bear starts behind the line, the beaver and the line are in front of
-  // it. In deep water it swims.
-  BearCharacter& character = bear.GetCharacter();
-  character.SetWaterLevel(world_->GetGenerator().GetSeaLevel());
-  vec3 spawn = GroundAt(bear.GetPosition() + behind * kSpawnBehindLine +
-                        finish_line_trigger_.across * kSpawnSide) +
-               kUp * (BearCharacter::GroundOffset() + 0.05f);
-  character.SetStart(spawn, kStartDirection);
+  track_start_ = bear.GetPosition();
+  // In deep water the bear swims
+  bear.GetCharacter().SetWaterLevel(world_->GetGenerator().GetSeaLevel());
+  SetBearStart(bear);
   bear.Reset();
   return homes;
+}
+
+void Scene::SetBearStart(Bear& bear) {
+  // Behind the starting line: the beaver and the line are in front of it
+  const world::WorldGenerator& generator = world_->GetGenerator();
+  vec3 spawn = track_start_ - kStartDirection * kSpawnBehindLine +
+               finish_line_trigger_.across * kSpawnSide;
+  vec3 direction = kStartDirection;
+  const bool under_water =
+      start_.kind == Start::Kind::kPlace &&
+      generator.Height(start_.position) < generator.GetSeaLevel();
+  if (start_.kind == Start::Kind::kOpening || under_water) {
+    const world::PointOfInterest* den =
+        generator.GetLandmarks().Find(world::PointOfInterest::Kind::kDen);
+    spawn = den->position;
+    direction = vec3(den->facing.x, 0.0f, den->facing.y);
+  } else if (start_.kind == Start::Kind::kPlace) {
+    // Around the place where it was: where the camera sees it
+    const rest::Spot spot =
+        rest::Find({start_.position, start_.direction},
+                   rest::FindObstacles(generator, start_.position),
+                   [&generator](vec2 position, float& height) {
+                     height = std::max(generator.Height(position),
+                                       generator.GetSeaLevel());
+                     return height > generator.GetSeaLevel() + kRestAboveSea &&
+                            generator.CaveRoofTop(position) < -1000.0f;
+                   });
+    spawn = vec3(spot.position.x, 0.0f, spot.position.y);
+    direction = vec3(spot.direction.x, 0.0f, spot.direction.y);
+  }
+  bear.GetCharacter().SetStart(
+      GroundAt(spawn) + kUp * (BearCharacter::GroundOffset() + 0.05f),
+      direction);
+}
+
+void Scene::BeginStory() {
+  const bool opening = start_.kind == Start::Kind::kOpening;
+  swing_time_ = 0.0f;
+  if (opening) {
+    opening_quest_->Begin();
+  } else if (start_.kind == Start::Kind::kPlace) {
+    opening_quest_->SetCompleted();
+    day_cycle_.SetHour(start_.hour);
+    lies_down_ = true;
+  }
+  last_opening_stage_ = opening_quest_->GetStage();
+  actors_->ResetOpening(opening);
+}
+
+void Scene::SetPlaying(bool playing) {
+  if (playing_ && !playing) {
+    lies_down_ = start_.kind == Start::Kind::kPlace;
+    swing_time_ = 0.0f;
+  }
+  playing_ = time_passing_ = playing;
+  adventure_->SetPlaying(playing);
 }
 
 void Scene::InitQuests() {
@@ -221,6 +298,15 @@ void Scene::InitQuests() {
     return CanTalkAt(position, distance);
   });
   Actors& actors = *actors_;
+  // How the game begins
+  OpeningCast& cast = actors.GetOpeningCast();
+  opening_quest_ = &quests_->Add(
+      make_unique<OpeningQuest>(),
+      {{&cast.GetPip()}, {&cast.GetMo()}, {&cast.GetWhale()}},
+      [this](OpeningQuest::Situation& situation, const vector<bool>&) {
+        situation.playing = playing_;
+        actors_->GetOpeningCast().Describe(situation);
+      });
   // The race around the track: Bober, the beaver at the start, offers it
   race_quest_ = &quests_->Add(
       make_unique<RaceQuest>(finish_line_trigger_, kStartDirection),
@@ -282,7 +368,7 @@ bool Scene::CanTalkAt(vec3 position, float distance) const {
          character.GetFish() == BearCharacter::Fish::kNone;
 }
 
-bool Scene::TurnTowards(vec3 direction, BearInput& input) {
+bool Scene::TurnTowards(vec3 direction, BearInput& input) const {
   vec3 facing = GetBear().GetDirection();
   direction.y = 0.0f;
   if (length(direction) < 1e-4f) {
@@ -299,6 +385,56 @@ bool Scene::TurnTowards(vec3 direction, BearInput& input) {
   return false;
 }
 
+BearInput Scene::MakeOpeningInput() const {
+  using Stage = OpeningQuest::Stage;
+  BearInput input;
+  const OpeningCast& cast = actors_->GetOpeningCast();
+  const vec3 bear = GetBear().GetPosition();
+  switch (opening_quest_->GetStage()) {
+    case Stage::kSunrise: {
+      // To the middle of the lookout, then it looks at the sun
+      const vec2 middle = cast.GetStage().lookout;
+      vec3 way(middle.x - bear.x, 0.0f, middle.y - bear.z);
+      if (length(way) > 1.0f && opening_quest_->GetStageTime() < 4.0f) {
+        input.move = 0.3f * normalize(way);
+      } else {
+        TurnTowards(world::DayCycle::SunAt(OpeningQuest::kSunUpHour), input);
+      }
+      break;
+    }
+    case Stage::kMeeting:
+    case Stage::kFarewell: {
+      const vector<Raccoon>& raccoons = cast.GetRaccoons();
+      TurnTowards(
+          0.5f * (raccoons[0].GetPosition() + raccoons[1].GetPosition()) - bear,
+          input);
+      break;
+    }
+    case Stage::kRescued:
+      TurnTowards(cast.GetWhale().GetCenter() - bear, input);
+      break;
+    default:
+      break;
+  }
+  return input;
+}
+
+vec3 Scene::GuideToWhale(vec3 move) const {
+  const Whale& whale = actors_->GetOpeningCast().GetWhale();
+  const vec3 bear = GetBear().GetPosition();
+  const vec3 to_sea(whale.GetToSea().x, 0.0f, whale.GetToSea().y);
+  if (opening_quest_->GetStage() != OpeningQuest::Stage::kPushing ||
+      dot(move, to_sea) < kPushAngle || !whale.IsAtNose(bear, kPushReach)) {
+    return move;
+  }
+  // The nose is round, without help the bear would slip off to the side
+  vec3 aside = whale.GetNose() - bear;
+  aside.y = 0.0f;
+  aside -= to_sea * dot(aside, to_sea);
+  const vec3 pushing = to_sea + kPushCenter * aside;
+  return length(move) * normalize(pushing);
+}
+
 BearInput Scene::MakeBearInput(const input::PlayerInput& player) {
   BearInput input;
   RaceQuest::Stage stage = race_quest_->GetStage();
@@ -306,8 +442,8 @@ BearInput Scene::MakeBearInput(const input::PlayerInput& player) {
     at_start_ = false;
   }
   if (quests_->IsPlayerInControl()) {
-    input.move = input::CameraRelative(player.move, camera_->GetForward(),
-                                       camera_->GetRight());
+    input.move = GuideToWhale(input::CameraRelative(
+        player.move, camera_->GetForward(), camera_->GetRight()));
     // The button that answered the beaver must be released before the bear
     // jumps
     jump_blocked_ = jump_blocked_ && player.jump;
@@ -315,6 +451,9 @@ BearInput Scene::MakeBearInput(const input::PlayerInput& player) {
     return input;
   }
   jump_blocked_ = true;
+  if (opening_quest_->IsActive()) {
+    return MakeOpeningInput();
+  }
   const QuestDirector::Partner* partner = quests_->GetTalkPartner();
   if (partner != nullptr && !(stage == RaceQuest::Stage::kWalkingToStart ||
                               stage == RaceQuest::Stage::kCountdown)) {
@@ -358,10 +497,185 @@ void Scene::PlaceAtStart() {
   camera_->SnapBehind(CameraTarget());
 }
 
+void Scene::ShowResting(vec3 direction, float away, float time_delta) {
+  const bool cut = swing_time_ <= 0.0f;
+  swing_time_ += time_delta;
+  const vec2 flat = rest::ToCamera(
+      vec2(direction.x, direction.z),
+      rest::kViewAngle + rest::kViewSwing * std::sin(kMenuRate * swing_time_));
+  const vec3 to_eye(flat.x, 0.0f, flat.y);
+  const vec3 bear = GetBear().GetPosition();
+  const vec3 aside = cross(kUp, to_eye) * (kMenuAside * away);
+  camera_->Shot(bear + to_eye * away + kUp * 0.55f, bear - aside - kUp * 0.15f,
+                time_delta, cut);
+}
+
+bool Scene::ShowOpening(float time_delta) {
+  using Stage = OpeningQuest::Stage;
+  const Stage stage = opening_quest_->GetStage();
+  const bool cut = stage != last_opening_stage_;
+  const float time = opening_quest_->GetStageTime();
+  const OpeningCast& cast = actors_->GetOpeningCast();
+  const vec3 bear = GetBear().GetPosition();
+  const vector<Raccoon>& raccoons = cast.GetRaccoons();
+  const vec3 guides =
+      0.5f * (raccoons[0].GetPosition() + raccoons[1].GetPosition());
+  auto flat = [](vec2 v) { return vec3(v.x, 0.0f, v.y); };
+  vec3 eye, target;
+  switch (stage) {
+    case Stage::kSleeping:
+      ShowResting(flat(cast.GetStage().den_facing), 4.6f, time_delta);
+      last_opening_stage_ = stage;
+      return true;
+    case Stage::kWaking: {
+      // The raccoons come from the right, the bear lies at the left side
+      const vec3 facing = flat(cast.GetStage().den_facing);
+      const vec3 right = cross(facing, kUp);
+      if (opening_quest_->IsBearAsleep()) {
+        target = bear + facing * 1.6f - kUp * 0.1f;
+        eye = target + right * 4.6f + facing * 1.4f + kUp * 0.7f;
+      } else {
+        // Over the shoulder of the bear, they talk to it
+        target = bear + facing * 2.4f + kUp * 0.05f;
+        eye = bear - facing * 1.9f + right * 2.3f + kUp * 0.75f;
+      }
+      break;
+    }
+    case Stage::kSunrise: {
+      vec3 to_sun = world::DayCycle::SunAt(OpeningQuest::kSunUpHour);
+      to_sun = normalize(vec3(to_sun.x, 0.0f, to_sun.z));
+      const vec3 right = cross(to_sun, kUp);
+      if (time < OpeningQuest::kLookAtBayTime) {
+        // Behind the three of them, slowly closer
+        eye = bear - to_sun * (6.5f - 0.25f * time) - right * 1.6f + kUp * 1.5f;
+        target = eye + to_sun * kLookAhead + kUp * 0.1f;
+      } else {
+        // It flies towards the whale and the animals around it
+        const vec3 whale = cast.GetWhale().GetCenter();
+        const vec3 to_whale = normalize(whale - bear);
+        const float way =
+            0.9f * glm::smoothstep(OpeningQuest::kLookAtBayTime - 1.0f,
+                                   OpeningQuest::kSunriseTime - 1.5f, time);
+        eye = glm::mix(bear - to_whale * 2.0f + kUp * 2.4f, whale + kUp * 6.0f,
+                       way) +
+              kUp * (kFlightHeight * std::sin(math::kPi * way));
+        target = eye + normalize(whale - eye) * kLookAhead;
+      }
+      break;
+    }
+    case Stage::kMeeting: {
+      const vec3 whale = cast.GetWhale().GetNose();
+      vec3 ahead = whale - bear;
+      ahead.y = 0.0f;
+      ahead = length(ahead) > 1e-3f ? normalize(ahead) : kStartDirection;
+      eye = bear - ahead * 4.0f + cross(ahead, kUp) * 3.2f + kUp * 1.7f;
+      target = glm::mix(guides, whale, 0.35f) + kUp * 0.7f;
+      break;
+    }
+    case Stage::kRescued: {
+      const vec3 to_sea = flat(cast.GetStage().to_sea);
+      eye = bear - to_sea * 6.5f + cross(to_sea, kUp) * 2.4f + kUp * 2.6f;
+      target = glm::mix(bear, cast.GetWhale().GetCenter(), 0.7f) + kUp * 0.5f;
+      target = eye + normalize(target - eye) * kLookAhead;
+      break;
+    }
+    case Stage::kFarewell: {
+      const vec3 to_sea = flat(cast.GetStage().to_sea);
+      target = 0.5f * (bear + guides) + kUp * 0.2f;
+      eye = bear + cross(to_sea, kUp) * 3.4f - to_sea * 4.4f + kUp * 1.0f;
+      break;
+    }
+    case Stage::kFollowing:
+    case Stage::kDescending:
+      if (cut) {
+        // The player sees at once where the trail goes
+        Camera::FollowTarget behind = CameraTarget();
+        const vec3 ahead = flat(cast.PointAhead(9.0f)) - bear;
+        behind.direction = normalize(vec3(ahead.x, 0.0f, ahead.z));
+        camera_->SnapBehind(behind);
+      }
+      last_opening_stage_ = stage;
+      return false;
+    default:
+      last_opening_stage_ = stage;
+      return false;
+  }
+  last_opening_stage_ = stage;
+  camera_->Shot(eye, target, time_delta,
+                cut && stage != Stage::kWaking && stage != Stage::kRescued);
+  return true;
+}
+
+void Scene::UpdateRest() {
+  BearCharacter& bear = GetBear().GetCharacter();
+  const int idle = bear.GetRig().GetIdle();
+  const bool can_lie = bear.GetState() == BearCharacter::State::kControl &&
+                       !bear.IsAirborne() && !bear.IsSwimming();
+  if (opening_quest_->IsBearAsleep()) {
+    if (can_lie && idle != BearRig::kIdleSleep) {
+      bear.StartIdle(BearRig::kIdleSleep);
+    }
+  } else if (idle == BearRig::kIdleSleep) {
+    bear.StartIdle(BearRig::kIdleYawn);  // good morning
+  } else if (lies_down_ && can_lie) {
+    lies_down_ = false;
+    bear.StartIdle(BearRig::kIdleLie);
+  }
+}
+
+void Scene::UpdateRestPlace() {
+  if (opening_quest_->HasCompleted() &&
+      rest_place_.kind == Start::Kind::kOpening) {
+    // The bear still stands in the sea where the whale was: on the beach
+    const OpeningCast::Stage& stage = actors_->GetOpeningCast().GetStage();
+    rest_place_.kind = Start::Kind::kPlace;
+    rest_place_.position = stage.bay - stage.to_sea * kRestInland;
+    rest_place_.direction = -stage.to_sea;
+    rest_place_.hour = day_cycle_.GetHour();
+  }
+  const BearCharacter& bear = GetBear().GetCharacter();
+  const vec3 paws = bear.GetPosition() - kUp * BearCharacter::GroundOffset();
+  const world::WorldGenerator& generator = world_->GetGenerator();
+  const vec2 at(paws.x, paws.z);
+  if (!playing_ || !quests_->IsPlayerInControl() ||
+      opening_quest_->IsActive() || race_quest_->IsActive() ||
+      bear.GetState() != BearCharacter::State::kControl || bear.IsAirborne() ||
+      paws.y < generator.GetSeaLevel() + kRestAboveSea ||
+      std::abs(paws.y - generator.Height(at)) > kRestHeight ||
+      generator.CaveRoofTop(at) > -1000.0f) {
+    return;
+  }
+  rest_place_.kind = Start::Kind::kPlace;
+  rest_place_.position = at;
+  rest_place_.direction = vec2(bear.GetDirection().x, bear.GetDirection().z);
+  rest_place_.hour = day_cycle_.GetHour();
+}
+
+void Scene::UpdateWhaleEffects() {
+  Whale& whale = actors_->GetOpeningCast().GetWhale();
+  if (whale.TakeBlow() && playing_ &&
+      whale.GetActivity() == Whale::Activity::kSwimming) {
+    events_.Push(Happening{Happening::Type::kWhale});
+  }
+  if (const float blow = whale.GetBlow(); blow > 0.0f) {
+    adventure_->GetEffects().Blow(whale.GetBlowHole(), blow);
+  }
+  if (whale.IsVisible() && whale.IsMoving()) {
+    // The water splashes around its body
+    const vec3 middle = whale.GetCenter();
+    world_->DisturbWater(vec2(middle.x, middle.z), 1.8f, 0.02f);
+  }
+}
+
 void Scene::UpdateCamera(float time_delta) {
   RaceQuest::Stage stage = race_quest_->GetStage();
   const QuestDirector::Partner* partner = quests_->GetTalkPartner();
-  if (camera_->IsLocked() && quests_->IsInConversation() && partner) {
+  if (camera_->IsLocked() && ShowOpening(time_delta)) {
+    // the shots of the opening quest
+  } else if (camera_->IsLocked() && !playing_ &&
+             start_.kind == Start::Kind::kPlace) {
+    ShowResting(GetBear().GetDirection(), rest::kViewDistance, time_delta);
+  } else if (camera_->IsLocked() && quests_->IsInConversation() && partner) {
     // Both from the side, a bit behind the bear (the animal it talks to faces
     // the camera), from the side with more room
     vec3 bear_head = GetBear().GetPosition() + kUp * 0.4f;
@@ -429,12 +743,18 @@ void Scene::Update(float time_delta, const input::PlayerInput& player) {
   // The bear looks at the one it talks to (and the one it would talk to), the
   // animals look at the bear when it is close
   const TalkPartner* partner = GetTalkPartner();
+  if (opening_quest_->GetStage() == OpeningQuest::Stage::kWaking &&
+      bear.GetCharacter().GetRig().IsIdling()) {
+    partner = nullptr;  // it yawns first
+  }
   if (partner) {
     bear.GetCharacter().LookAt(partner->GetFacePosition());
   } else {
     bear.GetCharacter().StopLooking();
   }
-  bear.SetInput(MakeBearInput(player));
+  UpdateRest();
+  const BearInput input = MakeBearInput(player);
+  bear.SetInput(input);
   bear.GetCharacter().SetAbilities(adventure_->GetAbilities());
 
   // The bear and the animals: no salmon jump during the race (no time for a
@@ -451,17 +771,28 @@ void Scene::Update(float time_delta, const input::PlayerInput& player) {
                                : vector<bool>();
   const QuestDirector::Partner* talking = quests_->GetConversationPartner();
   situation.talking_to = talking ? talking->who : nullptr;
+  situation.opening = opening_quest_;
+  situation.bear_heading = input.move;
   actors_->Update(time_delta, situation, events_);
   for (const unique_ptr<Geometry>& geometry : geometries_) {
     geometry->Update();
   }
   UpdateCamera(time_delta);
+  UpdateWhaleEffects();
   UpdateAdventure(time_delta, first_event);
+  UpdateRestPlace();
 
-  if (time_passing_) {
-    day_cycle_.Update(time_delta);
+  if (opening_quest_->IsActive()) {
+    // The time goes with the story, from there on by itself
+    day_cycle_.SetHour(opening_quest_->GetHour());
+    world_->SetAtmosphere(world::DayCycle::AtmosphereAt(
+        opening_quest_->GetHour(), opening_quest_->GetMist()));
+  } else {
+    if (time_passing_) {
+      day_cycle_.Update(time_delta);
+    }
+    world_->SetAtmosphere(world::DayCycle::AtmosphereAt(day_cycle_.GetHour()));
   }
-  world_->SetAtmosphere(world::DayCycle::AtmosphereAt(day_cycle_.GetHour()));
 
   // The world streams around the camera, the physics around the bear. The bear
   // and the animals push the plants aside and make ripples on the water.
@@ -480,6 +811,8 @@ void Scene::UpdateAdventure(float time_delta, std::size_t first_event) {
   situation.in_control = quests_->IsPlayerInControl();
   situation.on_quest = race_quest_->IsActive() || salmon_quest_->IsActive() ||
                        stones_quest_->IsActive();
+  situation.on_quest = situation.on_quest || opening_quest_->IsActive();
+  situation.opening = opening_quest_->IsActive();
   situation.racing = race_quest_->IsActive();
   situation.ate_salmon = ate_salmon_;
   situation.race_time = race_quest_->GetRaceTime();
@@ -512,11 +845,17 @@ Camera::FollowTarget Scene::CameraTarget() const {
 }
 
 void Scene::Restart() {
+  if (start_.kind != Start::Kind::kRaceTrack &&
+      opening_quest_->HasCompleted()) {
+    start_ = rest_place_;
+  }
+  SetBearStart(GetBear());
   actors_->Restart();
   camera_->SnapBehind(CameraTarget());
   // The ground at the start may have been streamed out of the physics world
   world_->EnsureCollision(GetBear().GetPosition(), camera_->GetPosition());
   quests_->Abort();
+  BeginStory();
   adventure_->Restart();
   events_.Clear();
   last_stage_ = race_quest_->GetStage();

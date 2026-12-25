@@ -1,6 +1,7 @@
 #include "CreatureRenderer.hpp"
 
 #include "../Render/RenderUtil.hpp"
+#include "../Util/Math.hpp"
 
 namespace bibo::scene {
 
@@ -31,6 +32,26 @@ void CreatureRenderer::Add(CreatureModel model, glm::vec3 position,
   instance.parameters = glm::vec4(0.0f);  // no tint
   parts_[static_cast<int>(model)].push_back(instance);
   uploaded_ = false;
+}
+
+void CreatureRenderer::AddSwimmer(CreatureModel body, CreatureModel tail,
+                                  float joint, glm::vec3 position,
+                                  glm::quat rotation, float bend, float scale) {
+  Add(body, position, rotation, scale);
+  Add(tail, position + rotation * glm::vec3(0.0f, 0.0f, joint * scale),
+      rotation * glm::angleAxis(bend, math::kLeft), scale);
+}
+
+void CreatureRenderer::AddDolphin(glm::vec3 position, glm::quat rotation,
+                                  float bend, float scale) {
+  AddSwimmer(CreatureModel::kDolphin, CreatureModel::kDolphinTail,
+             kDolphinTailJoint, position, rotation, bend, scale);
+}
+
+void CreatureRenderer::AddWhale(glm::vec3 position, glm::quat rotation,
+                                float bend, float scale) {
+  AddSwimmer(CreatureModel::kWhale, CreatureModel::kWhaleTail, kWhaleTailJoint,
+             position, rotation, bend, scale);
 }
 
 std::size_t CreatureRenderer::GetPartCount() const {

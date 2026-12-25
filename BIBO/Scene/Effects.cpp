@@ -85,6 +85,26 @@ void Effects::Dust(vec3 ground, vec3 color, float strength) {
   }
 }
 
+void Effects::Blow(vec3 hole, float strength) {
+  strength = std::clamp(strength, 0.0f, 1.0f);
+  const int puffs = 1 + static_cast<int>(std::lround(4.0f * strength));
+  const float height = glm::mix(0.3f, 1.0f, strength);
+  for (int i = 0; i < puffs; ++i) {
+    Particle mist;
+    mist.position = hole;
+    mist.velocity = vec3(Uniform(-0.9f, 0.9f), Uniform(6.0f, 12.0f) * height,
+                         Uniform(-0.9f, 0.9f));
+    mist.color = vec3(0.85f, 0.93f, 1.0f);
+    mist.opacity = 0.5f;
+    mist.start_size = 0.3f;
+    mist.end_size = Uniform(1.0f, 1.9f) * height;
+    mist.lifetime = Uniform(1.0f, 1.9f);
+    mist.drag = 1.5f;
+    mist.gravity = 2.5f;
+    Add(mist);
+  }
+}
+
 void Effects::Spray(vec3 surface, float strength) {
   strength = std::clamp(strength, 0.0f, 1.0f);
   const int drops = 5 + static_cast<int>(std::lround(40.0f * strength));

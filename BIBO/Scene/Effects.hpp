@@ -77,6 +77,12 @@ class Effects {
    */
   void Spray(glm::vec3 surface, float strength);
   /**
+   * The blow of a whale: a tall cloud of mist (a part of it, call it for as
+   * long as it blows)
+   * @param strength 0 to 1: how high
+   */
+  void Blow(glm::vec3 hole, float strength);
+  /**
    * Sparkles that burst out of a point
    */
   void Burst(glm::vec3 center, glm::vec3 color, int count, float speed);

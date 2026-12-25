@@ -306,6 +306,10 @@ add_library(bibo_core STATIC
 	BIBO/Scene/Notices.hpp
 	BIBO/Scene/OpenSea.cpp
 	BIBO/Scene/OpenSea.hpp
+	BIBO/Scene/OpeningCast.cpp
+	BIBO/Scene/OpeningCast.hpp
+	BIBO/Scene/OpeningQuest.cpp
+	BIBO/Scene/OpeningQuest.hpp
 	BIBO/Scene/Places.cpp
 	BIBO/Scene/Places.hpp
 	BIBO/Scene/Quadruped.cpp
@@ -323,6 +327,8 @@ add_library(bibo_core STATIC
 	BIBO/Scene/RaceQuest.hpp
 	BIBO/Scene/RestingBear.cpp
 	BIBO/Scene/RestingBear.hpp
+	BIBO/Scene/RestSpot.cpp
+	BIBO/Scene/RestSpot.hpp
 	BIBO/Scene/Roamer.cpp
 	BIBO/Scene/Roamer.hpp
 	BIBO/Scene/Salmon.cpp
@@ -333,6 +339,8 @@ add_library(bibo_core STATIC
 	BIBO/Scene/Scene.hpp
 	BIBO/Scene/SceneRenderer.cpp
 	BIBO/Scene/SceneRenderer.hpp
+	BIBO/Scene/SceneStart.cpp
+	BIBO/Scene/SceneStart.hpp
 	BIBO/Scene/Seagull.cpp
 	BIBO/Scene/Seagull.hpp
 	BIBO/Scene/Squirrel.cpp
@@ -343,6 +351,8 @@ add_library(bibo_core STATIC
 	BIBO/Scene/StonesQuest.cpp
 	BIBO/Scene/StonesQuest.hpp
 	BIBO/Scene/TalkPartner.hpp
+	BIBO/Scene/TrailGuide.cpp
+	BIBO/Scene/TrailGuide.hpp
 	BIBO/Scene/TreasureMeshes.cpp
 	BIBO/Scene/TreasureMeshes.hpp
 	BIBO/Scene/TrunkClimb.cpp
@@ -351,6 +361,8 @@ add_library(bibo_core STATIC
 	BIBO/Scene/TrunkFinder.hpp
 	BIBO/Scene/ViewFrustum.cpp
 	BIBO/Scene/ViewFrustum.hpp
+	BIBO/Scene/Whale.cpp
+	BIBO/Scene/Whale.hpp
 	BIBO/Scene/Wildlife.cpp
 	BIBO/Scene/Wildlife.hpp
 	BIBO/UI/Crystal.cpp

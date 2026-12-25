@@ -74,7 +74,8 @@ struct FaceControls {
  * with its front paws, takes three big bites, chews happily with closed eyes
  * and licks its lips. Lying on the belly like a sphinx (for a bear that rests
  * and watches something): the head looks around or follows lookAt, now and then
- * it rests its chin a while.
+ * it rests its chin a while. Sleeping: the same with the chin on the ground and
+ * closed eyes, it breathes deeply.
  * - Swimming: dog paddle, the paws go round in circles under the body (the
  * front and the hind legs of opposite sides together), the head stays up out of
  * the water, the body rocks with the strokes.
@@ -106,7 +107,14 @@ class BearRig {
     kPartShinR,
     kPartCount
   };
-  enum Idle { kIdleStretch, kIdleYawn, kIdleEat, kIdleLie, kIdleCount };
+  enum Idle {
+    kIdleStretch,
+    kIdleYawn,
+    kIdleEat,
+    kIdleLie,
+    kIdleSleep,
+    kIdleCount
+  };
   /**
    * The idle animations the bear plays on its own when it stands still (the
    * first ones of Idle)
@@ -149,7 +157,7 @@ class BearRig {
   /**
    * Starts an idle animation (the bear must stand still while it plays). Lying
    * (kIdleLie) starts lying on the belly and goes on until StopIdle, the head
-   * follows lookAt meanwhile.
+   * follows lookAt meanwhile. Sleeping (kIdleSleep) also goes on.
    */
   void StartIdle(Idle idle);
   /**

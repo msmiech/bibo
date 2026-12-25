@@ -28,6 +28,10 @@ const float kCurlTime = 2.5f, kCurlSafe = 5.0f;
 const float kLookDistance = 9.0f;
 // How much earlier it runs away from a bear that runs (part of kShyDistance)
 const float kHasteReach = 0.5f;
+// It stops at least this far from the edge of the trail
+const float kTrailDistance = 0.6f;
+// Its height follows the ground smoothly, up to this far above or in it
+const float kSink = 0.2f;
 
 // It trots with short, quick steps: diagonal pairs of feet step together
 const Footwork::Gait kTrot = {.offsets = {0.0f, 0.5f, 0.54f, 0.04f},
@@ -57,13 +61,25 @@ Hedgehog::Ground Hedgehog::TrackFloor(const world::WorldGenerator& generator) {
   };
 }
 
+Hedgehog::RestingPlace Hedgehog::BesideTrail(
+    const world::WorldGenerator& generator) {
+  const world::WorldGenerator* world = &generator;
+  return [world](glm::vec2 point) {
+    const world::TrackPath::Nearest nearest =
+        world->GetPath().FindNearest(point);
+    return std::abs(nearest.trail_lateral) >
+           world::TrackPath::kTrailHalfWidth + kTrailDistance;
+  };
+}
+
 Hedgehog::Hedgehog(glm::vec2 home, glm::vec2 start_direction,
-                   std::uint32_t seed, Ground ground)
+                   std::uint32_t seed, Ground ground, RestingPlace rests_at)
     : home_(home),
       start_heading_(glm::length(start_direction) > 1e-6f
                          ? glm::normalize(start_direction)
                          : glm::vec2(0.0f, 1.0f)),
       ground_(std::move(ground)),
+      rests_at_(std::move(rests_at)),
       seed_(seed),
       feet_(Feet()) {
   Reset();
@@ -75,7 +91,7 @@ void Hedgehog::Reset() {
   ground_(home_, height);
   position_ = glm::vec3(home_.x, height, home_.y);
   yaw_ = std::atan2(start_heading_.x, start_heading_.y);
-  target_ = home_;
+  target_ = rested_at_ = home_;
   walking_ = scurrying_ = false;
   bear_ = last_bear_ = glm::vec3(1e9f);
   wait_time_ = Uniform(random_, 0.5f, 3.0f);
@@ -103,6 +119,7 @@ void Hedgehog::CurlUp() {
 
 void Hedgehog::Stop(float wait) {
   walking_ = scurrying_ = false;
+  rested_at_ = Flat(position_);
   wait_time_ = wait;
   speed_ = 0.0f;
   ++rests_;
@@ -118,7 +135,7 @@ bool Hedgehog::Scurry(glm::vec2 from_bear) {
     glm::vec2 candidate = here + away * 2.5f;
     float height;
     if (glm::distance(candidate, home_) < 1.5f * kHomeRadius &&
-        ground_(candidate, height)) {
+        ground_(candidate, height) && CanRestAt(candidate)) {
       target_ = candidate;
       walking_ = scurrying_ = true;
       return true;
@@ -137,7 +154,7 @@ void Hedgehog::ChooseTarget() {
     glm::vec2 here(position_.x, position_.z);
     float height;
     if (glm::distance(candidate, here) > 1.5f && ground_(candidate, height) &&
-        ground_(0.5f * (candidate + here), height)) {
+        CanRestAt(candidate) && ground_(0.5f * (candidate + here), height)) {
       target_ = candidate;
       walking_ = true;
       return;
@@ -186,7 +203,7 @@ void Hedgehog::React(float time_delta) {
 void Hedgehog::Walk(float time_delta) {
   const glm::vec2 here = Flat(position_);
   const glm::vec2 to_target = target_ - here;
-  if (glm::length(to_target) < 0.3f) {
+  if (glm::length(to_target) < 0.3f && CanRestAt(here)) {
     Stop(Uniform(random_, 1.5f, 4.5f));  // sniffs around
     return;
   }
@@ -201,10 +218,13 @@ void Hedgehog::Walk(float time_delta) {
       here + glm::vec2(std::sin(yaw_), std::cos(yaw_)) * (speed * time_delta);
   float height;
   if (ground_(next, height)) {
-    position_ = glm::vec3(next.x,
-                          position_.y + (height - position_.y) *
-                                            std::min(1.0f, time_delta * 10.0f),
-                          next.y);
+    // Smoothly over the bumps, but never far above or in the ground
+    const float smoothed = position_.y + (height - position_.y) *
+                                             std::min(1.0f, time_delta * 10.0f);
+    position_ = glm::vec3(
+        next.x, std::clamp(smoothed, height - kSink, height + kSink), next.y);
+  } else if (!CanRestAt(here)) {
+    target_ = rested_at_;  // not on the trail: back to where it came from
   } else {
     // e.g. the edge of the water: it looks for another way
     Stop(Uniform(random_, 0.5f, 1.5f));

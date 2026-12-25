@@ -22,6 +22,14 @@ layout(std140, binding = 0) uniform Frame
 	vec4 shadowSettings; //x: number of cascades, y: strength of the sun inscattering in the fog
 	vec4 groundFog; //mist low over the ground, x: extinction per unit (0: none), y: height of the layer, z: distance it is drawn to
 	vec4 groundFogField; //field of the stirred up ground fog (texture unit 8), xy: world position (xz) of its corner, z: its size, w: 1 / size
+	vec4 sunPosition; //xyz: towards the sun, also below the horizon
+	vec4 moonPosition; //xyz: towards the moon, w: its brightness
+	vec4 skyZenith; //rgb: the sky above, w: brightness of the stars
+	vec4 skyHorizon; //rgb: the sky at the horizon
+	vec4 skyWarmHorizon; //rgb: the haze at the horizon below the sun
+	vec4 skyPinkHorizon; //rgb: the haze at the horizon across from the sun
+	vec4 sunGlow; //rgb: the light that the air scatters around the sun
+	vec4 cloudLight; //rgb: the light on the clouds (1: a sunny day)
 	vec4 foliageInteractors[16]; //animals that push the plants aside (or where they just were), xyz: center of the body, w: its radius
 	vec4 foliagePushes[16]; //x: how far the plants are pushed aside (1: fully, negative: they spring back past upright), yz: motion (xz)
 } frame;
@@ -36,6 +44,9 @@ float frameTime()
 	return frame.cameraPositionTime.w;
 }
 
+/**
+* Towards the light that casts the shadows: the sun, the moon at night
+*/
 vec3 sunDirection()
 {
 	return frame.sunDirectionShadows.xyz;

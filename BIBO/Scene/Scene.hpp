@@ -9,6 +9,7 @@
 #include "../Physics/Physics.hpp"
 #include "../Util/Input.hpp"
 #include "../Util/Util.hpp"
+#include "../World/DayCycle.hpp"
 #include "../World/World.hpp"
 #include "Actors.hpp"
 #include "Adventure.hpp"
@@ -48,8 +49,8 @@ class Scene {
    */
   void Update(float time_delta, const input::PlayerInput& player = {});
   /**
-   * Starts the run again: the bear, the movable objects, the animals, the lap
-   * and the score go back to the start (R key, game over menu)
+   * Starts the run again: the bear, the animals, the lap and the score
+   * go back to the start (R key, game over menu)
    */
   void Restart();
   /**
@@ -70,6 +71,16 @@ class Scene {
    */
   void SetViewportSize(int width, int height);
   world::World& GetWorld() { return *world_; }
+  /**
+   * The time of the day: it passes while the scene is updated (it goes on after
+   * a restart), the sun, the sky and the mist follow it
+   */
+  world::DayCycle& GetDayCycle() { return day_cycle_; }
+  /**
+   * @param passing false: the time of the day stands still (e.g. behind the
+   * main menu)
+   */
+  void SetTimePassing(bool passing) { time_passing_ = passing; }
   const Actors& GetActors() const { return *actors_; }
   Bear& GetBear() { return actors_->GetBear(); }
   const Bear& GetBear() const { return actors_->GetBear(); }
@@ -109,10 +120,11 @@ class Scene {
 
  private:
   void InitPhysicsBodies();
+  void InitWorld(const aiScene& track, const Bear& bear);
   /**
-   * @return Where the hedgehogs live: where the rocks of the track are
+   * The arrows on the signs of the track (world::TrackLayout)
    */
-  std::vector<glm::vec2> InitWorld(const aiScene& track, const Bear& bear);
+  void InitSigns(const aiScene& track, Texture* texture);
   /**
    * @param board The finish line (geometry), the trigger goes along it across
    * the track
@@ -174,8 +186,9 @@ class Scene {
   std::vector<std::unique_ptr<Geometry>> geometries_;
   std::vector<std::unique_ptr<Geometry>> arrows_;
   Geometry* finish_line_;
-  Geometry* crate_;
   std::unique_ptr<world::World> world_;
+  world::DayCycle day_cycle_;
+  bool time_passing_ = true;
   std::unique_ptr<Actors> actors_;
   std::unique_ptr<QuestDirector> quests_;
   RaceQuest* race_quest_ = nullptr;
@@ -193,15 +206,6 @@ class Scene {
   // after a conversation until the jump button is released (it may have
   // answered)
   bool jump_blocked_ = false;
-
-  // Dynamic bodies and their start poses, which they are moved back to by
-  // Restart()
-  struct DynamicBody {
-    physics::BodyHandle body;
-    glm::vec3 position;
-    glm::quat rotation;
-  };
-  std::vector<DynamicBody> dynamic_bodies_;
 };
 }  // namespace scene
 }  // namespace bibo

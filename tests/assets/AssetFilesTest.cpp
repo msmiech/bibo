@@ -77,11 +77,7 @@ TEST_CASE("Every texture file can be decoded", "[assets]") {
 TEST_CASE("All textures of the scene exist", "[assets]") {
   // Scene::Scene, a missing file would be replaced by a magenta placeholder
   // (the materials of the world are generated)
-  const std::string file = GENERATE(
-      values<std::string>({"Texture/wood16.jpg", "Texture/wood16n.jpg"}));
-  CAPTURE(file);
-
-  CHECK(Image(AssetPath(file)).rgba != nullptr);
+  CHECK(Image(AssetPath("Texture/wood16.jpg")).rgba != nullptr);
 }
 
 TEST_CASE("The window icon is a square image with a transparent background",

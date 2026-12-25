@@ -11,6 +11,7 @@
 #include "../Render/ShadowCascades.hpp"
 #include "../Scene/ViewFrustum.hpp"
 #include "Chunk.hpp"
+#include "DayCycle.hpp"
 #include "FoliageInteraction.hpp"
 #include "GroundFog.hpp"
 #include "WaterRipples.hpp"
@@ -31,30 +32,6 @@ class VegetationRenderer;
 class WaterRenderer;
 class SnowRenderer;
 class GroundFogRenderer;
-
-/**
- * Sun, sky and weather of the island: the golden light of a low polar sun,
- * polar lights and a bit of snow
- */
-struct Atmosphere {
-  glm::vec3 to_sun;     // direction towards the sun
-  glm::vec3 sun_color;  // radiance
-  float aurora_intensity = 1.0f;
-  // how much of the upper sides of the trees and stones is covered with snow
-  float snow_on_objects = 0.3f;
-  float fog_density = 0.0011f;  // at the sea level
-  float fog_falloff = 0.012f;   // the fog gets thinner with the height
-  float fog_maximum = 0.93f;
-  float fog_sun_scattering = 0.25f;
-  glm::vec2 wind_direction = glm::normalize(glm::vec2(0.8f, 0.6f));
-  float wind_strength = 1.0f;
-
-  /**
-   * @param elevation Of the sun above the horizon (degrees)
-   * @param azimuth Of the sun, from +z towards +x (degrees)
-   */
-  static Atmosphere PolarDay(float elevation = 26.0f, float azimuth = 40.0f);
-};
 
 /**
  * The world around the race track: the generated island (WorldGenerator),
@@ -163,6 +140,10 @@ class World {
   void SetDetail(int level);
   const WorldGenerator& GetGenerator() const { return *generator_; }
   const Atmosphere& GetAtmosphere() const { return atmosphere_; }
+  /**
+   * Sun, moon, sky and mist, usually of a time of the day (DayCycle)
+   */
+  void SetAtmosphere(const Atmosphere& atmosphere);
   const WaterMap& GetWaterMap() const { return water_map_; }
   const WaterRipples& GetRipples() const { return *ripples_; }
   Statistics GetStatistics() const;

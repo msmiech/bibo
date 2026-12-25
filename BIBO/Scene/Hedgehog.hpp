@@ -40,6 +40,16 @@ class Hedgehog : public Animal {
    */
   static Ground TrackFloor(const world::WorldGenerator& generator);
   /**
+   * Does a hedgehog stop at a point of the ground plane? (It may walk across
+   * others.)
+   */
+  using RestingPlace = std::function<bool(glm::vec2 position)>;
+  /**
+   * Beside the trail of the race track, so that the runners have a clear line
+   * @param generator Must stay alive as long as the function is used
+   */
+  static RestingPlace BesideTrail(const world::WorldGenerator& generator);
+  /**
    * How the hedgehogs of the track start (every one looks somewhere else and
    * does something else)
    */
@@ -63,9 +73,10 @@ class Hedgehog : public Animal {
 
   /**
    * @param home Where it lives (it starts there, looking along startDirection)
+   * @param rests_at Where it stops (empty: everywhere on its ground)
    */
   Hedgehog(glm::vec2 home, glm::vec2 start_direction, std::uint32_t seed,
-           Ground ground);
+           Ground ground, RestingPlace rests_at = {});
 
   void Update(float time_delta);
   /**
@@ -113,6 +124,9 @@ class Hedgehog : public Animal {
 
  private:
   void ChooseTarget();
+  bool CanRestAt(glm::vec2 position) const {
+    return !rests_at_ || rests_at_(position);
+  }
   /**
    * Away from the bear
    * @return false if there is no way
@@ -129,12 +143,14 @@ class Hedgehog : public Animal {
 
   glm::vec2 home_, start_heading_;
   Ground ground_;
+  RestingPlace rests_at_;
   std::uint32_t seed_;
   std::mt19937 random_;
 
   glm::vec3 position_;
   float yaw_ = 0.0f;  // 0: looking along +z
   glm::vec2 target_;
+  glm::vec2 rested_at_;  // where it stopped last
   bool walking_ = false;
   bool scurrying_ = false;  // away from the bear
   glm::vec3 bear_ = glm::vec3(1e9f), last_bear_ = glm::vec3(1e9f);

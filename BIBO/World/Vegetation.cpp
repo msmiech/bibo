@@ -58,6 +58,32 @@ float ForestDensityAt(glm::vec2 position, float height,
 }
 
 /**
+ * How many of the trees of the forest grow in a character of the track, and how
+ * many of them are pines (a share of all, negative: as everywhere)
+ */
+struct Stand {
+  float density, pines;
+};
+
+Stand StandOf(TrackLayout::Character character) {
+  using Character = TrackLayout::Character;
+  switch (character) {
+    case Character::kPines:
+      return {0.85f, 0.85f};
+    case Character::kMeadow:
+      return {0.16f, -1.0f};
+    case Character::kDeadwood:
+      return {0.45f, 0.1f};
+    case Character::kBoulders:
+      return {0.6f, 0.45f};
+    case Character::kForest:
+    case Character::kMushrooms:
+      break;
+  }
+  return {1.0f, -1.0f};
+}
+
+/**
  * Where something could be placed and what is there
  */
 struct Site {
@@ -72,6 +98,8 @@ struct Site {
   // from the edge of the closest foot path (negative on it)
   float path_distance = 1e6f;
   bool clearing = false;  // in a point of interest
+  // what grows beside this stretch of the track
+  TrackLayout::Character character = TrackLayout::Character::kForest;
 };
 
 class Scatterer {
@@ -169,6 +197,10 @@ class Scatterer {
     }
   }
 
+  /**
+   * Something solid, already in its place
+   * @param upright A standing stone (the collision is a capsule that goes up)
+   */
   void Solid(Model model, glm::vec3 foot, glm::quat rotation, float scale,
              glm::vec3 normal, bool upright, noise::Random& random) {
     Add(model, foot, rotation, scale, random);
@@ -224,6 +256,7 @@ class Scatterer {
     result.path_distance =
         landmarks.PathDistance(point) - Landmarks::kPathHalfWidth;
     result.clearing = landmarks.PointAt(point) >= 0;
+    result.character = world_.GetLayout().CharacterAt(point);
     result.snow =
         world_.SnowCover(result.position, result.normal, 1.0f, result.material);
     return true;
@@ -238,7 +271,8 @@ class Scatterer {
         return false;
       }
     }
-    return true;
+    return world_.GetLayout().KeepsClear(glm::vec2(position.x, position.z),
+                                         radius);
   }
 
   void Add(Model model, glm::vec3 position, glm::quat rotation, float scale,
@@ -271,7 +305,7 @@ class Scatterer {
           s.material.cave > 0.5f ||
           (s.material.cliff > 0.5f && s.normal.y < 0.85f) ||
           s.path_distance < 1.8f || s.clearing ||
-          random.Unit() > 0.9f * s.forest) {
+          random.Unit() > 0.9f * s.forest * StandOf(s.character).density) {
         return;
       }
       if (s.track.found &&
@@ -283,11 +317,20 @@ class Scatterer {
       float pines =
           0.04f + 0.25f * (1.0f - glm::smoothstep(4.0f, 15.0f,
                                                   s.position.y - sea_level));
-      Model model = choice < pines   ? Model::kPine
-                    : choice < 0.45f ? Model::kSpruceTall
-                    : choice < 0.75f ? Model::kSpruceWide
-                                     : Model::kSpruceYoung;
+      const Stand stand = StandOf(s.character);
+      pines = stand.pines >= 0.0f ? stand.pines : pines;
+      Model model =
+          choice < pines ? Model::kPine
+          : choice > 0.4f && s.character == TrackLayout::Character::kMeadow
+              ? Model::kSpruceYoung
+          : choice < 0.45f ? Model::kSpruceTall
+          : choice < 0.75f ? Model::kSpruceWide
+                           : Model::kSpruceYoung;
       float scale = random.Range(0.75f, 1.2f);
+      if (s.position.y + scale * ModelHeight(model) >
+          world_.GetLandmarks().ViewCeiling(point)) {
+        return;  // it would hide the sunrise and the bay from the lookout
+      }
       if (!KeepsClear(s.position, ModelRadius(model) * scale * 0.6f)) {
         return;
       }
@@ -365,45 +408,92 @@ class Scatterer {
     // Fallen logs and stumps in the forest
     ForEachPoint(20.0f, 104u, [&](glm::vec2 point, noise::Random& random) {
       Site s;
-      if (!FindSite(point, s) || s.on_floor || s.normal.y < 0.82f ||
-          s.forest < 0.45f || s.position.y < sea_level + 2.5f ||
-          s.material.cave > 0.5f || s.path_distance < 2.0f || s.clearing ||
-          random.Unit() > 0.38f ||
-          (s.track.found &&
-           std::abs(s.track.lateral) < s.track.floor_half_width + 3.0f)) {
-        return;
-      }
-      bool is_log = random.Unit() < 0.55f;
-      float scale = random.Range(0.8f, 1.2f);
-      Model model = is_log ? Model::kLog : Model::kStump;
-      if (!KeepsClear(s.position, ModelRadius(model) * scale)) {
-        return;
-      }
-      float yaw = random.Range(0.0f, 6.2831853f);
-      glm::quat rotation = Orientation(yaw, s.normal, is_log ? 1.0f : 0.2f);
-      glm::vec3 foot =
-          s.position - glm::vec3(0.0f, is_log ? 0.1f : 0.15f, 0.0f);
-      Add(model, foot, rotation, scale, random);
-      if (collision_) {
-        physics::ShapePart part;
-        part.type = physics::ShapePart::kCapsule;
-        if (is_log) {
-          // The log lies along its x axis, the capsule goes along y
-          part.radius = 0.36f * scale;
-          part.half_height = 2.0f * scale;
-          part.rotation =
-              rotation *
-              glm::angleAxis(1.5707963f, glm::vec3(0.0f, 0.0f, 1.0f));
-          part.position = foot + rotation * glm::vec3(0.0f, part.radius, 0.0f);
-        } else {
-          part.radius = 0.42f * scale;
-          part.half_height = 0.15f * scale;
-          part.position =
-              foot + glm::vec3(0.0f, part.radius + part.half_height, 0.0f);
-        }
-        collision_->push_back(part);
+      if (FindSite(point, s) && s.forest >= 0.45f) {
+        FallenWood(s, 0.38f, 0.82f, random);
       }
     });
+    // ... far more of them where the track goes through dead wood
+    ForEachPoint(7.0f, 105u, [&](glm::vec2 point, noise::Random& random) {
+      Site s;
+      if (world_.GetLayout().CharacterAt(point) ==
+              TrackLayout::Character::kDeadwood &&
+          FindSite(point, s)) {
+        FallenWood(s, 0.75f, 0.62f, random);
+      }
+    });
+  }
+
+  /**
+   * A log or a stump in the forest
+   * @param chance That there is one at the site
+   * @param steepest Smallest y of the normal of the ground it lies on
+   */
+  void FallenWood(const Site& s, float chance, float steepest,
+                  noise::Random& random) {
+    const float sea_level = world_.GetSeaLevel();
+    if (s.on_floor || s.normal.y < steepest ||
+        s.position.y < sea_level + 2.5f || s.material.cave > 0.5f ||
+        s.path_distance < 2.0f || s.clearing || random.Unit() > chance ||
+        (s.track.found &&
+         std::abs(s.track.lateral) < s.track.floor_half_width + 3.0f)) {
+      return;
+    }
+    const bool is_log = random.Unit() < 0.55f;
+    const float scale = random.Range(0.8f, 1.2f);
+    const Model model = is_log ? Model::kLog : Model::kStump;
+    if (!KeepsClear(s.position, ModelRadius(model) * scale)) {
+      return;
+    }
+    const float yaw = random.Range(0.0f, 6.2831853f);
+    Solid(model, s.position - glm::vec3(0.0f, is_log ? 0.1f : 0.15f, 0.0f),
+          Orientation(yaw, s.normal, is_log ? 1.0f : 0.2f), scale, s.normal,
+          false, random);
+  }
+
+  /**
+   * What stands along the race track (TrackLayout): the gates, the stones of
+   * the signs, the boulders and the trees that fell across the canyon
+   */
+  void ScatterTrackLayout() {
+    const TrackLayout& layout = world_.GetLayout();
+    const float tau = 6.2831853f;
+    const std::uint32_t salt = WorldGenerator::kSeed + 600u;
+    for (std::size_t i = 0; i < layout.GetGates().size(); ++i) {
+      const TrackLayout::Gate& gate = layout.GetGates()[i];
+      const std::uint32_t seed = salt + 2u * static_cast<std::uint32_t>(i);
+      noise::Random random(noise::Hash(static_cast<int>(i), 1, salt));
+      Prop(Model::kStoneStanding, gate.left, random.Range(0.0f, tau),
+           TrackLayout::kGateStoneScale, 0.05f, 0.1f, seed, true);
+      Prop(Model::kStoneStanding, gate.right, random.Range(0.0f, tau),
+           TrackLayout::kGateStoneScale, 0.05f, 0.1f, seed + 1u, true);
+    }
+    for (std::size_t i = 0; i < layout.GetSigns().size(); ++i) {
+      const TrackLayout::Sign& sign = layout.GetSigns()[i];
+      Prop(Model::kStoneStanding, sign.position,
+           std::atan2(sign.facing.x, sign.facing.y),
+           TrackLayout::kSignStoneScale, 0.0f, 0.1f,
+           salt + 40u + static_cast<std::uint32_t>(i), true);
+    }
+    for (std::size_t i = 0; i < layout.GetBoulders().size(); ++i) {
+      const TrackLayout::Boulder& boulder = layout.GetBoulders()[i];
+      noise::Random random(noise::Hash(static_cast<int>(i), 2, salt));
+      Prop(Model::kStoneRound, boulder.position, random.Range(0.0f, tau),
+           boulder.scale, 0.6f, 0.25f,
+           salt + 80u + static_cast<std::uint32_t>(i));
+    }
+    for (std::size_t i = 0; i < layout.GetFallenTrees().size(); ++i) {
+      const TrackLayout::FallenTree& tree = layout.GetFallenTrees()[i];
+      const glm::vec3 middle = 0.5f * (tree.from + tree.to);
+      if (!InColumn(glm::vec2(middle.x, middle.z))) {
+        continue;
+      }
+      // The log lies along its x axis, its axis is above its foot
+      noise::Random random(noise::Hash(static_cast<int>(i), 3, salt));
+      const glm::quat rotation = RotationBetween(
+          glm::vec3(1.0f, 0.0f, 0.0f), glm::normalize(tree.to - tree.from));
+      Solid(Model::kLog, middle - glm::vec3(0.0f, tree.radius, 0.0f), rotation,
+            tree.radius / TrackLayout::kLogRadius, kUp, false, random);
+    }
   }
 
   /**
@@ -510,6 +600,39 @@ class Scatterer {
           Prop(Model::kStoneSharp, middle - across * 4.0f,
                layout.Range(0.0f, tau), 1.3f, 0.7f, 0.25f, salt + 31u);
           break;
+        case PointOfInterest::Kind::kLookout:
+          // A log to sit on, open towards the sunrise and the bay
+          Prop(Model::kLog, middle - facing * 4.5f,
+               std::atan2(-across.y, across.x), 0.7f, 1.0f, 0.1f, salt + 10u);
+          Cairn(middle - facing * 4.0f + across * 4.0f, 1.2f, 5, salt + 20u);
+          Prop(Model::kStoneSharp, middle - facing * 5.0f - across * 4.0f,
+               layout.Range(0.0f, tau), 1.6f, 0.7f, 0.25f, salt + 30u);
+          break;
+        case PointOfInterest::Kind::kBay:
+          // Driftwood and stones at the sides, the middle is free
+          for (int i = 0; i < 6; ++i) {
+            const float side = i % 2 == 0 ? 1.0f : -1.0f;
+            Prop(i < 3 ? Model::kLog : Model::kStoneRound,
+                 middle + facing * layout.Range(-3.0f, 3.0f) +
+                     across * (side * layout.Range(10.0f, 13.5f)),
+                 layout.Range(0.0f, tau), layout.Range(0.8f, 1.3f), 0.9f, 0.2f,
+                 salt + 10u + i);
+          }
+          break;
+        case PointOfInterest::Kind::kDen:
+          // A hollow between boulders, open towards the trail, with a trunk
+          // across its back
+          for (int i = 0; i < 7; ++i) {
+            const float angle = std::atan2(-facing.y, -facing.x) +
+                                glm::radians(34.0f) * static_cast<float>(i - 3);
+            Prop(i % 2 == 0 ? Model::kStoneRound : Model::kStoneSharp,
+                 around(angle, layout.Range(3.9f, 4.4f)),
+                 layout.Range(0.0f, tau), layout.Range(1.9f, 2.7f), 0.3f, 0.25f,
+                 salt + 10u + i);
+          }
+          Prop(Model::kLog, middle - facing * 5.6f,
+               std::atan2(-across.y, across.x), 1.3f, 1.0f, 0.1f, salt + 20u);
+          break;
       }
     }
     const std::vector<glm::vec3>& markers = landmarks.GetMarkers();
@@ -591,6 +714,23 @@ class Scatterer {
             Orientation(random.Range(0.0f, 6.2831853f), normal, 0.3f),
             random.Range(0.6f, 1.3f), random);
       }
+    });
+    // ... and big red ones everywhere where the track goes through them
+    ForEachPoint(2.4f, 205u, [&](glm::vec2 point, noise::Random& random) {
+      Site s;
+      if (world_.GetLayout().CharacterAt(point) !=
+              TrackLayout::Character::kMushrooms ||
+          !FindSite(point, s) || s.normal.y < 0.55f ||
+          s.trail_distance < 0.9f || s.path_distance < 0.3f ||
+          s.material.cave > 0.5f || s.position.y < sea_level + 0.5f ||
+          random.Unit() > 0.7f || !KeepsClear(s.position, 0.6f)) {
+        return;
+      }
+      const float scale = random.Range(1.0f, 4.2f);
+      Add(Model::kMushroomRed,
+          s.position - glm::vec3(0.0f, 0.03f * scale, 0.0f),
+          Orientation(random.Range(0.0f, 6.2831853f), s.normal, 0.3f), scale,
+          random);
     });
     // Pebbles and small stones, also at the edges of the trail
     ForEachPoint(3.2f, 204u, [&](glm::vec2 point, noise::Random& random) {
@@ -680,6 +820,7 @@ std::vector<Instance> Scatter(const WorldGenerator& world, ColumnKey column,
   if (layer == Layer::kLarge) {
     scatterer.ScatterLarge();
     scatterer.ScatterLandmarks();
+    scatterer.ScatterTrackLayout();
   } else {
     scatterer.ScatterSmall();
   }

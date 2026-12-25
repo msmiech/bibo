@@ -12,9 +12,9 @@
 namespace bibo {
 namespace scene {
 /**
- * An object of the track (the finish line, the crate, ...): a node of the track
+ * An object of the track (the finish line, an arrow, ...): a node of the track
  * file with its texture, drawn where its model matrix puts it. It can follow a
- * physics body (e.g. the crate that the bear pushes around).
+ * physics body.
  */
 class Geometry {
   resources::Model model_;

@@ -13,9 +13,7 @@
 
 namespace bibo::scene {
 
-using glm::mat3;
 using glm::mat4;
-using glm::quat;
 using glm::vec2;
 using glm::vec3;
 using glm::vec4;
@@ -26,7 +24,6 @@ using std::endl;
 using std::make_unique;
 using std::numeric_limits;
 using std::string;
-using std::to_string;
 using std::unique_ptr;
 using std::vector;
 
@@ -35,13 +32,17 @@ const char* const kTrackFile = "Model/SnowTerrain/track1.dae";
 // How long the loading may wait for the world around the start (it goes on
 // streaming afterwards)
 const float kWorldLoadingTimeout = 30.0f;
-// The hedgehogs live where the rocks of the track are (the nodes Rock1 to
-// Rock12)
 const int kHedgehogCount = 12;
+// The arrows on the signs of the track: a node of the track file, an arrow that
+// points along its -x axis, its z axis is up. This high above the foot of the
+// stone, this much smaller than in the file, this far in front of the middle of
+// the stone.
+const char* const kArrowNode = "Pfeil0";
+const float kArrowHeight = 2.2f, kArrowScale = 0.7f, kArrowDistance = 0.62f;
 // The race goes along -z at the start (the bear looks there, Bear::Bear)
 const vec3 kStartDirection(0.0f, 0.0f, -1.0f);
-// The bear starts behind the starting line (left of the crate), the beaver sits
-// next to the line at the left side of the track
+// The bear starts behind the starting line (a bit to its left), the beaver
+// sits next to the line at the left side of the track
 const float kSpawnBehindLine = 7.0f, kSpawnSide = -0.8f;
 const float kBeaverSide = -5.0f, kBeaverBehindLine = 1.5f;
 // In a conversation the bear keeps this distance to the animal (center to
@@ -51,21 +52,13 @@ const float kTalkSpacing = 3.6f, kChonkSpacing = 3.2f, kStoneSpacing = 2.4f;
 // The race is lost when the bear is this deep in the water (its paws)
 const float kInWaterDepth = 0.35f;
 
-// The vertices of the meshes of a geometry in model space (the model matrix is
-// not applied)
-vector<vec3> ModelVertices(Geometry* geometry) {
-  vector<vec3> points;
-  for (const Mesh& mesh : geometry->GetModel().meshes) {
-    points.insert(points.end(), mesh.vertices.begin(), mesh.vertices.end());
-  }
-  return points;
-}
-
 // The vertices of the meshes of a geometry in world space
 vector<vec3> WorldVertices(Geometry* geometry) {
-  vector<vec3> points = ModelVertices(geometry);
-  for (vec3& point : points) {
-    point = vec3(geometry->model_matrix * vec4(point, 1.0f));
+  vector<vec3> points;
+  for (const Mesh& mesh : geometry->GetModel().meshes) {
+    for (const vec3& vertex : mesh.vertices) {
+      points.push_back(vec3(geometry->model_matrix * vec4(vertex, 1.0f)));
+    }
   }
   return points;
 }
@@ -99,8 +92,6 @@ Scene::Scene(GLFWwindow* window, Shader* shader,
   Texture* checkerboard = textures_.back().get();
   textures_.push_back(make_unique<Texture>("Texture/wood16.jpg", 0));
   Texture* wood = textures_.back().get();
-  textures_.push_back(make_unique<Texture>("Texture/wood16n.jpg", 2));
-  Texture* crate_normal_map = textures_.back().get();
 
   // The bear (Actors) is knocked down when it runs into a hedgehog
   auto bear =
@@ -114,13 +105,6 @@ Scene::Scene(GLFWwindow* window, Shader* shader,
   Geometry* torus = AddGeometry(track_scene, "Torus", wood);
   torus->material_layer = world::kMaterialRock;
   torus->material_scale = 1.5f;
-  crate_ = AddGeometry(track_scene, "Cube", wood, crate_normal_map);
-
-  for (int i = 0; i < 4; ++i) {
-    arrows_.push_back(make_unique<Geometry>(mat4(1.0f), shader, track_scene,
-                                            ("Pfeil" + to_string(i)).c_str(),
-                                            checkerboard));
-  }
   InitPhysicsBodies();
   InitFinishLine(finish_line_);
 
@@ -132,9 +116,11 @@ Scene::Scene(GLFWwindow* window, Shader* shader,
                : 1.0f;
   });
 
-  vector<vec2> hedgehog_homes = InitWorld(*track_scene, *bear);
+  InitWorld(*track_scene, *bear);
+  InitSigns(*track_scene, checkerboard);
   Actors::Homes homes = InitStart(*bear);
-  homes.hedgehogs = hedgehog_homes;
+  homes.hedgehogs =
+      world_->GetGenerator().GetLayout().ChooseHomes(kHedgehogCount);
   actors_ = make_unique<Actors>(std::move(bear), homes, *world_,
                                 *physics_world_, *camera_);
   InitQuests();
@@ -150,7 +136,7 @@ Scene::Scene(GLFWwindow* window, Shader* shader,
 
 Scene::~Scene() = default;
 
-vector<vec2> Scene::InitWorld(const aiScene& track, const Bear& bear) {
+void Scene::InitWorld(const aiScene& track, const Bear& bear) {
   cout << "Generating the island..." << endl;
   // The world must not cover the objects of the track
   vector<world::KeepClear> keep_clear;
@@ -172,25 +158,9 @@ vector<vec2> Scene::InitWorld(const aiScene& track, const Bear& bear) {
       keep_clear.push_back(object);
     }
   };
-  // the finish line, the crate and the stone ring
+  // the finish line and the stone ring
   for (const unique_ptr<Geometry>& geometry : geometries_) {
     keep(geometry.get());
-  }
-  for (const unique_ptr<Geometry>& arrow : arrows_) {
-    keep(arrow.get());
-  }
-  // Where the rocks of the track are the hedgehogs live
-  vector<vec2> hedgehog_homes;
-  for (int i = 1; i <= kHedgehogCount; ++i) {
-    world::KeepClear home;
-    string name = "Rock" + to_string(i);
-    if (!world::TrackTerrain::NodeSphere(track, name.c_str(), home.center,
-                                         home.radius)) {
-      util::FatalError("The track has no node " + name +
-                       " (home of a hedgehog)");
-    }
-    keep_clear.push_back(home);
-    hedgehog_homes.push_back(vec2(home.center.x, home.center.z));
   }
   vector<glm::vec2> checkpoints(std::begin(rules::kCheckpoints),
                                 std::end(rules::kCheckpoints));
@@ -198,7 +168,28 @@ vector<vec2> Scene::InitWorld(const aiScene& track, const Bear& bear) {
   world_ = make_unique<world::World>(track, glm::vec2(start.x, start.z),
                                      glm::vec2(0.0f, -1.0f), checkpoints,
                                      keep_clear, physics_world_);
-  return hedgehog_homes;
+}
+
+void Scene::InitSigns(const aiScene& track, Texture* texture) {
+  // The stones of the signs belong to the world, the arrows on them glow
+  for (const world::TrackLayout::Sign& sign :
+       world_->GetGenerator().GetLayout().GetSigns()) {
+    arrows_.push_back(make_unique<Geometry>(mat4(1.0f), main_shader_, &track,
+                                            kArrowNode, texture));
+    Geometry& arrow = *arrows_.back();
+    const vec3 front(sign.facing.x, 0.0f, sign.facing.y);
+    // The runners look against the front, their left is on this side
+    const vec3 left = cross(front, kUp);
+    const vec3 tip = sign.left ? left : -left;
+    const mat4 turn(vec4(-tip, 0.0f), vec4(front, 0.0f), vec4(kUp, 0.0f),
+                    vec4(0.0f, 0.0f, 0.0f, 1.0f));
+    const vec3 middle = GroundAt(vec3(sign.position.x, 0.0f, sign.position.y)) +
+                        kArrowHeight * kUp + kArrowDistance * front;
+    arrow.model_matrix =
+        glm::translate(mat4(1.0f), middle) * turn *
+        glm::scale(mat4(1.0f), vec3(kArrowScale)) *
+        glm::translate(mat4(1.0f), -arrow.GetModel().GetBoundingSphereCenter());
+  }
 }
 
 Actors::Homes Scene::InitStart(Bear& bear) {
@@ -467,6 +458,11 @@ void Scene::Update(float time_delta, const input::PlayerInput& player) {
   UpdateCamera(time_delta);
   UpdateAdventure(time_delta, first_event);
 
+  if (time_passing_) {
+    day_cycle_.Update(time_delta);
+  }
+  world_->SetAtmosphere(world::DayCycle::AtmosphereAt(day_cycle_.GetHour()));
+
   // The world streams around the camera, the physics around the bear. The bear
   // and the animals push the plants aside and make ripples on the water.
   for (const Actors::WaterDisturbance& disturbance :
@@ -520,10 +516,6 @@ void Scene::Restart() {
   camera_->SnapBehind(CameraTarget());
   // The ground at the start may have been streamed out of the physics world
   world_->EnsureCollision(GetBear().GetPosition(), camera_->GetPosition());
-  for (const DynamicBody& dynamic_body : dynamic_bodies_) {
-    physics_world_->ResetBody(dynamic_body.body, dynamic_body.position,
-                              dynamic_body.rotation);
-  }
   quests_->Abort();
   adventure_->Restart();
   events_.Clear();
@@ -546,25 +538,6 @@ void Scene::InitPhysicsBodies() {
   // There is no wall at the start: the finish line is a trigger (see
   // InitFinishLine) and the checkpoints keep the bear from going backwards (the
   // bear starts a bit behind the line, see InitStart)
-
-  // The crate as it is drawn: a box around its mesh, turned like its model
-  vector<vec3> crate_vertices = ModelVertices(crate_);
-  vec3 low(numeric_limits<float>::max()), high(numeric_limits<float>::lowest());
-  for (const vec3& vertex : crate_vertices) {
-    low = glm::min(low, vertex);
-    high = glm::max(high, vertex);
-  }
-  const mat4& crate_matrix = crate_->model_matrix;
-  vec3 scale(length(vec3(crate_matrix[0])), length(vec3(crate_matrix[1])),
-             length(vec3(crate_matrix[2])));
-  quat crate_rotation = normalize(quat_cast(
-      mat3(vec3(crate_matrix[0]) / scale.x, vec3(crate_matrix[1]) / scale.y,
-           vec3(crate_matrix[2]) / scale.z)));
-  vec3 crate_center = vec3(crate_matrix * vec4(0.5f * (low + high), 1.0f));
-  physics::BodyHandle box = physics_world_->CreateDynamicBox(
-      crate_center, 0.5f * (high - low) * scale, 1.0f, crate_rotation);
-  crate_->SetPhysicsBody(physics_world_, box);
-  dynamic_bodies_.push_back({box, crate_center, crate_rotation});
   // The terrain and the trees are added by the world (streamed around the
   // bear), the animals by Actors
 }

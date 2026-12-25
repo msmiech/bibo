@@ -5,15 +5,27 @@
 
 namespace bibo {
 namespace world {
+class TrackPath;
 class WorldGenerator;
 
 /**
  * A place of the island worth going to, e.g. for a quest: beaches, a lookout on
  * the highest summit, a camp in the forest, a circle of standing stones on a
  * hill and a view from the top of a cliff. A foot path leads to each of them.
+ * The bay has a lookout on the headland beside it; the dawn trail leads there
+ * from a den in the forest.
  */
 struct PointOfInterest {
-  enum class Kind { kBeach, kSummit, kCamp, kStandingStones, kCliffView };
+  enum class Kind {
+    kBeach,
+    kSummit,
+    kCamp,
+    kStandingStones,
+    kCliffView,
+    kLookout,  // on the headland beside the bay, the sun rises over the sea
+    kBay,      // the sand at the inner end of the bay
+    kDen       // a hollow between boulders in the forest
+  };
   Kind kind = Kind::kBeach;
   glm::vec3 position = glm::vec3(0.0f);  // on the ground, in the middle
   glm::vec2 facing = glm::vec2(
@@ -34,6 +46,9 @@ struct FootPath {
   int point_of_interest = 0;
   // starts at the floor of the race track, otherwise at another foot path
   bool from_track = true;
+  // a part of the dawn trail: from the den up to the lookout, or from there
+  // down to the bay (not connected to the race track)
+  bool dawn_trail = false;
 };
 
 /**
@@ -79,6 +94,13 @@ class Landmarks {
    */
   int PointAt(glm::vec2 position) const;
 
+  /**
+   * How high something may be there without hiding the view from the lookout to
+   * the bay and to the sea where the sun rises (very high where it is not in
+   * the way)
+   */
+  float ViewCeiling(glm::vec2 position) const;
+
   const std::vector<PointOfInterest>& GetPointsOfInterest() const {
     return points_;
   }
@@ -88,10 +110,18 @@ class Landmarks {
    * marks it, next to the path
    */
   const std::vector<glm::vec3>& GetMarkers() const { return markers_; }
+  /**
+   * @return The first point of interest of a kind, nullptr if there is none
+   */
+  const PointOfInterest* Find(PointOfInterest::Kind kind) const;
 
  private:
   struct Grid;
   void ChoosePoints(const WorldGenerator& world);
+  /**
+   * The den: level ground in the forest, a walk from the lookout
+   */
+  void ChooseDen(const WorldGenerator& world);
   void FindPaths(const WorldGenerator& world);
   void Rasterize(const WorldGenerator& world);
   float Leveled(const WorldGenerator& world, glm::vec2 position) const;
@@ -125,8 +155,10 @@ class Landmarks {
     float distance = 1e6f, height = 0.0f;  // closest leg
     float second_distance = 1e6f, second_height = 0.0f;
     float allowed = 1.0f;
+    bool at_track = false;  // at the floor of the race track
   };
   static constexpr float kRasterCell = 1.0f;
+  const TrackPath& track_;
   glm::vec2 raster_origin_ = glm::vec2(0.0f);
   int raster_columns_ = 0, raster_rows_ = 0;
   std::vector<Cell> raster_;

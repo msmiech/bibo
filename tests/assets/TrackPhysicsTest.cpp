@@ -10,8 +10,11 @@
 
 #include "Physics/Physics.hpp"
 #include "Scene/Bear.hpp"
+#include "Scene/BearCharacter.hpp"
 #include "Scene/GameRules.hpp"
 #include "Scene/Hedgehog.hpp"
+#include "Scene/RaceQuest.hpp"
+#include "Scene/Salmon.hpp"
 #include "TestSupport.hpp"
 #include "World/WorldGenerator.hpp"
 #include "World/WorldStreamer.hpp"
@@ -24,9 +27,10 @@ using bibo::test::NodeModelMatrix;
 using bibo::test::SharedWorldGenerator;
 using bibo::test::TrackFinishLine;
 using bibo::test::TrackNode;
-using bibo::test::TrackScene;
 
 using bibo::scene::Bear;
+using bibo::scene::BearCharacter;
+using bibo::scene::BearInput;
 using bibo::scene::Hedgehog;
 using bibo::world::TrackPath;
 using bibo::world::WorldStreamer;
@@ -44,9 +48,9 @@ vec3 StartPosition(const std::string& node_name) {
 
 /**
  * The bodies of the track as the game creates them: the ground under the sea
- * (Scene::InitPhysicsBodies), the hedgehogs at their homes where the rocks of
- * the track are (Scene::InitAnimals), the terrain and the trees around the bear
- * streamed by the world (WorldStreamer)
+ * (Scene::InitPhysicsBodies), the hedgehogs at their homes beside the trail
+ * (TrackLayout, Actors::InitHedgehogs), the terrain and the trees around the
+ * bear streamed by the world (WorldStreamer)
  */
 struct TrackPhysics {
   PhysicsWorld world;
@@ -57,13 +61,11 @@ struct TrackPhysics {
   explicit TrackPhysics(bool with_hedgehogs = true) {
     world.CreateStaticBox(vec3(0.0f, -6.0f, 0.0f),
                           vec3(1000.0f, 1.0f, 1000.0f));  // ground
+    const std::vector<glm::vec2> homes =
+        SharedWorldGenerator().GetLayout().ChooseHomes(12);
+    REQUIRE(homes.size() == 12);
     for (int i = 0; with_hedgehogs && i < 12; ++i) {
-      vec3 home;
-      float radius;
-      REQUIRE(bibo::world::TrackTerrain::NodeSphere(
-          TrackScene(), ("Rock" + std::to_string(i + 1)).c_str(), home,
-          radius));
-      Hedgehog hedgehog(glm::vec2(home.x, home.z), Hedgehog::StartDirection(i),
+      Hedgehog hedgehog(homes[i], Hedgehog::StartDirection(i),
                         Hedgehog::SeedOf(i),
                         Hedgehog::TrackFloor(SharedWorldGenerator()));
       hedgehogs.push_back(world.CreateKinematicSphere(
@@ -259,4 +261,76 @@ TEST_CASE("The caves leave room for the bear to run and jump",
     CHECK_FALSE(track.world.CastSphere(from, vec3(0.0f, jump, 0.0f), radius,
                                        hit, true));
   }
+}
+
+TEST_CASE("A bear that follows the trail finishes the race in time",
+          "[assets][physics][bear][rules][world][layout]") {
+  // The character of the game with the gates, the signs, the boulders, the
+  // trees and the hedgehogs (at their homes) in the physics world
+  TrackPhysics track;
+  const bibo::world::WorldGenerator& generator = SharedWorldGenerator();
+  const TrackPath& path = generator.GetPath();
+  const float sea = generator.GetSeaLevel();
+  std::vector<glm::vec2> route =
+      bibo::scene::RunningRoute(generator, 0.0f, path.GetLength());
+  // ... and over the finish line
+  const std::vector<glm::vec2> beyond =
+      bibo::scene::RunningRoute(generator, 0.0f, 20.0f);
+  route.insert(route.end(), beyond.begin(), beyond.end());
+  const rules::FinishLine finish_line = TrackFinishLine();
+
+  bool hit_hedgehog = false;
+  const vec3 start_direction = path.At(0.0f).tangent.x * vec3(1, 0, 0) +
+                               path.At(0.0f).tangent.y * vec3(0, 0, 1);
+  BearCharacter bear(track.world, bibo::test::BearModel(), track.bear_start,
+                     start_direction, [&](const CharacterController::Hit& hit) {
+                       hit_hedgehog =
+                           hit_hedgehog ||
+                           std::ranges::find(track.hedgehogs, hit.body) !=
+                               track.hedgehogs.end();
+                     });
+  bear.SetWaterLevel(sea);
+
+  std::size_t next = 0, checkpoint = 0;
+  float seconds = 0.0f, jump_time = 0.0f, deepest = 0.0f;
+  bool finished = false;
+  while (!finished && seconds < bibo::scene::RaceQuest::kTimeLimit) {
+    const vec3 position = bear.GetPosition();
+    const glm::vec2 here(position.x, position.z);
+    while (next + 1 < route.size() && glm::distance(route[next], here) < 2.5f) {
+      ++next;
+    }
+    const glm::vec2 ahead = glm::normalize(route[next] - here);
+    // It jumps at the edge of the water (and out of it) and holds the button,
+    // every jump is a new press
+    const bool at_water = generator.Height(here + 2.0f * ahead) < sea + 0.05f ||
+                          generator.Height(here) < sea;
+    const bool pressed =
+        jump_time > 0.0f && jump_time < BearCharacter::kJumpRiseTime;
+    jump_time = pressed || bear.IsAirborne()    ? jump_time + kFrame
+                : at_water && jump_time == 0.0f ? kFrame
+                                                : 0.0f;
+    BearInput input;
+    input.move = vec3(ahead.x, 0.0f, ahead.y);
+    input.jump = jump_time > 0.0f && jump_time < BearCharacter::kJumpRiseTime;
+
+    track.streamer->EnsureCollision(position, 8.0f);
+    track.world.Update(kFrame);
+    bear.Update(kFrame, input);
+    seconds += kFrame;
+    deepest = std::max(deepest, bear.GetWaterDepth());
+    CAPTURE(seconds, next, position);
+    REQUIRE(bibo::scene::RaceQuest::IsOnTrack(path, bear.GetPosition()));
+    checkpoint = rules::PassCheckpoint(bear.GetPosition(), checkpoint);
+    finished =
+        rules::HasCompletedLap(checkpoint, bear.GetPosition(), finish_line);
+  }
+  CAPTURE(seconds, checkpoint, next, deepest);
+  CHECK(finished);
+  CHECK(checkpoint == rules::kCheckpointCount);
+  CHECK_FALSE(hit_hedgehog);
+  // Not in the water (the race would fail)
+  CHECK(deepest < 0.3f);
+  // Enough time for a player that makes mistakes
+  CHECK(seconds < 0.75f * bibo::scene::RaceQuest::kTimeLimit);
 }

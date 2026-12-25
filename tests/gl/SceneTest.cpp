@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_container_properties.hpp>
+#include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <vector>
 
@@ -735,6 +736,58 @@ TEST_CASE(
     changed += std::abs(before[i + 2] - after[i + 2]) > 6 ? 1 : 0;
   }
   CHECK(changed > 800 * 300 / 20);
+}
+
+TEST_CASE(
+    "The time of the day goes on in the game, nights are darker than days",
+    "[gl][scene][daycycle]") {
+  GlContext gl;
+  AssetWorkingDirectory assets;
+  Shader main_shader("Shader/main_shader.vert", "Shader/main_shader.frag");
+  PhysicsWorld physics_world;
+  Scene scene(&gl.Window(), &main_shader, &physics_world);
+  using bibo::world::DayCycle;
+
+  // Behind the main menu the time stands still
+  scene.SetTimePassing(false);
+  for (int i = 0; i < 60; ++i) {
+    scene.Update(1.0f / 60.0f);
+  }
+  CHECK(scene.GetDayCycle().GetHour() == DayCycle::kMorning);
+  scene.SetTimePassing(true);
+  for (int i = 0; i < 60; ++i) {
+    scene.Update(1.0f / 60.0f);
+  }
+  const float hour = scene.GetDayCycle().GetHour();
+  CHECK(std::abs(hour - DayCycle::kMorning - 1.0f / DayCycle::kDaySeconds) <
+        1e-3f);
+  // A restart does not turn it back
+  scene.Restart();
+  CHECK(scene.GetDayCycle().GetHour() == hour);
+
+  bibo::render::Renderer renderer(400, 300);
+  Framebuffer framebuffer(400, 300);
+  auto brightness = [&](float time) {
+    scene.GetDayCycle().SetHour(time);
+    // the exposure gets used to the light
+    for (int i = 0; i < 90; ++i) {
+      scene.Update(1.0f / 30.0f);
+      framebuffer.Clear();
+      renderer.Render(scene.GetRenderer(), bibo::render::RenderSettings(),
+                      1.0f / 30.0f);
+    }
+    double sum = 0.0;
+    const std::vector<unsigned char> pixels = framebuffer.Pixels();
+    for (std::size_t i = 0; i < pixels.size(); i += 4) {
+      sum += (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3.0;
+    }
+    return sum / static_cast<double>(pixels.size() / 4);
+  };
+  const double day = brightness(11.0f), night = brightness(0.0f);
+  CAPTURE(day, night);
+  CHECK(night < 0.75 * day);
+  CHECK(night > 12.0);  // the player still sees where the bear goes
+  CHECK_THAT(gl.Errors(), Catch::Matchers::IsEmpty());
 }
 
 TEST_CASE("Squirrels run up the trees of the forest when the bear comes close",

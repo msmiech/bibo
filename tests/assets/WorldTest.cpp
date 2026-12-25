@@ -355,6 +355,7 @@ TEST_CASE(
       "other kind") {
     std::vector<float> beaches;
     int summits = 0, camps = 0, stones = 0, cliffs = 0;
+    int lookouts = 0, bays = 0, dens = 0;
     for (const PointOfInterest& point : points) {
       CAPTURE(point.position, static_cast<int>(point.kind));
       vec2 offset = Ground(point.position) - world.GetCenter();
@@ -384,8 +385,25 @@ TEST_CASE(
           CHECK(cliff > 0.8f);
           CHECK(point.position.y > sea + 8.0f);
           break;
+        case PointOfInterest::Kind::kLookout:
+          ++lookouts;
+          CHECK(point.position.y > sea + 20.0f);
+          break;
+        case PointOfInterest::Kind::kBay:
+          ++bays;
+          CHECK(inland < 20.0f);
+          CHECK(world.Material(point.position, vec3(0.0f, 1.0f, 0.0f)).sand >
+                0.5f);
+          break;
+        case PointOfInterest::Kind::kDen:
+          ++dens;
+          CHECK(inland > 40.0f);
+          break;
       }
     }
+    CHECK(lookouts == 1);
+    CHECK(bays == 1);
+    CHECK(dens == 1);
     CHECK(summits == 1);
     CHECK(camps == 1);
     CHECK(stones == 1);
@@ -401,10 +419,11 @@ TEST_CASE(
 
   SECTION(
       "Every point of interest has a path that starts at the race track or "
-      "branches off from another path") {
+      "branches off from another path, only the den and the lookout above the "
+      "bay are on the dawn trail alone") {
     std::vector<int> paths_to(points.size(), 0);
     const std::vector<FootPath>& paths = landmarks.GetPaths();
-    int from_track = 0;
+    int from_track = 0, on_dawn_trail = 0;
     for (std::size_t p = 0; p < paths.size(); ++p) {
       const FootPath& path = paths[p];
       REQUIRE(path.points.size() > 20);
@@ -413,7 +432,10 @@ TEST_CASE(
                           Ground(points[path.point_of_interest].position)) <
             0.5f);
       vec2 start = Ground(path.points.front());
-      if (path.from_track) {
+      if (path.dawn_trail) {
+        CHECK_FALSE(path.from_track);
+        ++on_dawn_trail;
+      } else if (path.from_track) {
         ++from_track;
         TrackPath::Nearest nearest = track.FindNearest(start);
         REQUIRE(nearest.found);
@@ -433,8 +455,12 @@ TEST_CASE(
     CHECK(from_track >= 1);
     for (std::size_t i = 0; i < points.size(); ++i) {
       CAPTURE(i);
-      CHECK(paths_to[i] == 1);
+      const PointOfInterest::Kind kind = points[i].kind;
+      CHECK(paths_to[i] == (kind == PointOfInterest::Kind::kDen   ? 0
+                            : kind == PointOfInterest::Kind::kBay ? 2
+                                                                  : 1));
     }
+    CHECK(on_dawn_trail == 2);
   }
 
   SECTION(

@@ -64,8 +64,8 @@ Rules for agents (and everyone else):
 - **Dependencies are pinned** (URL and SHA-256 in `CMakeLists.txt`). Do not add or update a library, a GitHub Action or a
   hook version as a side effect of another task.
 - **Assets are binary and large.** Do not add, regenerate or re-export files in `Model/`, `Texture/`, `Font/` or
-  `Screenshots/` unless that is the task. The game only loads `Model/SnowTerrain/track1.dae`, `Model/BearCub/BearCub.glb`,
-  `Texture/wood16.jpg` and `Texture/wood16n.jpg`; a new asset goes into `BIBO_ASSET_FILES` in `CMakeLists.txt`.
+  `Screenshots/` unless that is the task. The game only loads `Model/SnowTerrain/track1.dae`, `Model/BearCub/BearCub.glb`
+  and `Texture/wood16.jpg`; a new asset goes into `BIBO_ASSET_FILES` in `CMakeLists.txt`.
 - **The words `Failed`, `Could not`, `ERROR`, `not complete` and `below 4.3` on the console mean an error:** the smoke
   test fails when the game prints them. Use `WARNING:` (and other words) for what the game can go on without.
 - **Workflows:** do not change their triggers, `permissions` or the release steps unless that is the task.

@@ -1,7 +1,7 @@
 #version 430 core
 /*
 * Renders a face of the environment cube map (BIBO/World/SkyRenderer.cpp): the sky in every direction, without the disk
-* of the sun. Its blurred mip levels are the ambient light of the scene, the reflections and the color of the fog.
+* of the sun (in the alpha channel: how much of it, the moon and the stars the clouds let through). Its blurred mip levels are the ambient light of the scene, the reflections and the color of the fog.
 */
 #include "include/atmosphere.glsl"
 
@@ -26,5 +26,5 @@ vec3 faceDirection(int index, vec2 st)
 void main()
 {
 	vec3 direction = normalize(faceDirection(face, uv));
-	fragColor = vec4(skyColor(direction, auroraSteps), 1.0);
+	fragColor = skyColor(direction, auroraSteps);
 }

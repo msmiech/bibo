@@ -29,6 +29,11 @@ class SkyRenderer {
    */
   void Update();
   /**
+   * The next update renders all faces (the sky is another one, e.g. the time of
+   * the day was changed)
+   */
+  void Invalidate() { complete_ = false; }
+  /**
    * Binds the cube map to its texture unit (render::texture_unit::kEnvironment)
    */
   void Bind() const;

@@ -26,6 +26,15 @@ const struct Mountain {
                   {18.0f, 196.0f, 34.0f, 40.0f},
                   {252.0f, 182.0f, 30.0f, 42.0f},
                   {310.0f, 200.0f, 22.0f, 34.0f}};
+// The bay: the coast goes back by this much around a direction (degrees), all
+// of it within the inner angle, nothing beyond the outer one
+const float kBayAngle = 40.0f, kBayDepth = 74.0f;
+const float kBayInner = 7.0f, kBayOuter = 21.0f;
+// The headland beside the bay: a cape with a hill on top, rocky towards the sea
+// (the lookout)
+const float kHeadlandAngle = 68.0f, kHeadlandWidth = 11.0f;
+const float kHeadlandReach = 24.0f;
+const Mountain kHeadlandHill = {kHeadlandAngle, 238.0f, 15.0f, 30.0f};
 // Caves
 const float kCaveLengths[] = {52.0f, 42.0f};
 // above the floor of the track (the bear jumps about 1.5 high, the camera needs
@@ -34,12 +43,40 @@ const float kCaveCeiling = 7.5f;
 const float kCaveMinWalls = 10.0f;
 const float kCaveStartClearance = 45.0f;  // no cave at the start and finish
 const float kCaveSeparation = 60.0f;      // between the ends of two caves
+// The first part of the lap is open
+const float kCaveEarliest = 0.4f;
 
 // Polynomial smooth maximum: like max, but rounded where the two are close (k:
 // width of the rounding)
 float SmoothMax(float a, float b, float k) {
   float h = std::max(k - std::abs(a - b), 0.0f) / k;
   return std::max(a, b) + h * h * k * 0.25f;
+}
+
+glm::vec2 DirectionOf(float degrees) {
+  const float angle = glm::radians(degrees);
+  return glm::vec2(std::cos(angle), std::sin(angle));
+}
+
+/**
+ * @return Degrees between a direction (length 1) and an angle
+ */
+float DegreesFrom(glm::vec2 direction, float degrees) {
+  return glm::degrees(std::acos(
+      std::clamp(glm::dot(direction, DirectionOf(degrees)), -1.0f, 1.0f)));
+}
+
+/**
+ * How much a direction belongs to the bay and to the headland (0 to 1)
+ */
+float BayAt(glm::vec2 direction) {
+  return 1.0f - glm::smoothstep(kBayInner, kBayOuter,
+                                DegreesFrom(direction, kBayAngle));
+}
+
+float HeadlandAt(glm::vec2 direction) {
+  return 1.0f - glm::smoothstep(0.35f * kHeadlandWidth, kHeadlandWidth,
+                                DegreesFrom(direction, kHeadlandAngle));
 }
 
 /**
@@ -77,10 +114,17 @@ WorldGenerator::WorldGenerator(Description description)
       glm::vec3(center_.x - reach, kSeaFloor - 8.0f, center_.y - reach);
   bounds_.maximum = glm::vec3(center_.x + reach, 80.0f, center_.y + reach);
   landmarks_ = std::make_unique<Landmarks>(*this);
+  layout_ = std::make_unique<TrackLayout>(*this, description.checkpoints);
   ComputeColumnRanges();
 }
 
 WorldGenerator::~WorldGenerator() = default;
+
+glm::vec2 WorldGenerator::GetBayDirection() { return DirectionOf(kBayAngle); }
+
+glm::vec2 WorldGenerator::GetHeadlandDirection() {
+  return DirectionOf(kHeadlandAngle);
+}
 
 float WorldGenerator::CoastRadius(glm::vec2 direction) const {
   return kCoastRadius +
@@ -88,7 +132,8 @@ float WorldGenerator::CoastRadius(glm::vec2 direction) const {
                                       3, kSeed + 11u) +
          0.3f * kCoastVariation *
              noise::Fbm(direction * 5.0f + glm::vec2(-2.7f, 1.9f), 2,
-                        kSeed + 12u);
+                        kSeed + 12u) -
+         kBayDepth * BayAt(direction) + kHeadlandReach * HeadlandAt(direction);
 }
 
 void WorldGenerator::Coast(glm::vec2 position, float& inland,
@@ -101,6 +146,9 @@ void WorldGenerator::Coast(glm::vec2 position, float& inland,
   cliff = glm::smoothstep(
       -0.1f, 0.22f,
       noise::Fbm(direction * 2.2f + glm::vec2(31.7f, -4.2f), 2, kSeed + 13u));
+  // Sand in the bay, rock at the headland
+  cliff =
+      glm::mix(cliff * (1.0f - BayAt(direction)), 1.0f, HeadlandAt(direction));
 }
 
 float WorldGenerator::ProceduralHeight(glm::vec2 position) const {
@@ -111,17 +159,17 @@ float WorldGenerator::ProceduralHeight(glm::vec2 position) const {
   float land = 11.5f + 11.0f * noise::Fbm(position * 0.0042f, 4, kSeed + 1u) +
                11.0f * noise::Ridged(position * 0.0105f, 4, kSeed + 2u) +
                2.0f * noise::Fbm(position * 0.045f, 2, kSeed + 3u);
-  for (const Mountain& mountain : kMountains) {
-    float angle = glm::radians(mountain.angle);
-    glm::vec2 peak = center_ + mountain.distance *
-                                   glm::vec2(std::cos(angle), std::sin(angle));
+  auto raise = [&](const Mountain& mountain) {
+    glm::vec2 peak = center_ + mountain.distance * DirectionOf(mountain.angle);
     float falloff = glm::distance(position, peak) / mountain.radius;
     if (falloff < 3.0f) {
       float rough =
           0.75f + 0.25f * noise::Ridged(position * 0.03f, 3, kSeed + 8u);
       land += mountain.height * std::exp(-falloff * falloff) * rough;
     }
-  }
+  };
+  std::ranges::for_each(kMountains, raise);
+  raise(kHeadlandHill);
   land =
       std::max(land, 4.5f + 1.5f * noise::Fbm(position * 0.02f, 2,
                                               kSeed + 4u));  // no lakes inland
@@ -149,9 +197,7 @@ float WorldGenerator::ProceduralHeight(glm::vec2 position) const {
 std::vector<glm::vec2> WorldGenerator::GetMountainPeaks() const {
   std::vector<glm::vec2> peaks;
   for (const Mountain& mountain : kMountains) {
-    float angle = glm::radians(mountain.angle);
-    peaks.push_back(center_ + mountain.distance *
-                                  glm::vec2(std::cos(angle), std::sin(angle)));
+    peaks.push_back(center_ + mountain.distance * DirectionOf(mountain.angle));
   }
   return peaks;
 }
@@ -513,7 +559,8 @@ void WorldGenerator::ChooseCaves() {
   };
   std::vector<bool> usable(samples.size());
   for (std::size_t i = 0; i < samples.size(); ++i) {
-    usable[i] = samples[i].distance > kCaveStartClearance &&
+    usable[i] = samples[i].distance >
+                    std::max(kCaveStartClearance, kCaveEarliest * length) &&
                 samples[i].distance < length - kCaveStartClearance &&
                 !blocked(samples[i]);
   }

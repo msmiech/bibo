@@ -700,12 +700,14 @@ void Update(float time_delta) {
   player.recenter = player.recenter || recenter_camera;
   recenter_camera = false;
   game_scene->GetAdventure().SetPlaying(true);
+  game_scene->SetTimePassing(true);
   game_scene->Update(time_delta, player);
 }
 
 /**
  * The island lives behind the main menu: the bear waits, the animals go on with
- * what they do and the camera swings slowly to both sides
+ * what they do and the camera swings slowly to both sides. Only the time of the
+ * day stands still, so that the game does not start in the night.
  */
 void UpdateMainMenuScene(float time_delta) {
   const float angle = 0.4f, rate = 0.15f;  // radians, radians per second
@@ -714,6 +716,7 @@ void UpdateMainMenuScene(float time_delta) {
   main_menu_time += time_delta;
   player.look.x = angle * (std::sin(main_menu_time * rate) - before);
   game_scene->GetAdventure().SetPlaying(false);
+  game_scene->SetTimePassing(false);
   game_scene->LockCamera();  // L and WASD fly the camera only during the game
   game_scene->Update(time_delta, player);
   game_scene->LockCamera();

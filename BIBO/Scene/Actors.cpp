@@ -88,12 +88,14 @@ void Actors::Add(Animal& animal, Actor actor) {
 
 void Actors::InitHedgehogs(const Homes& homes) {
   const world::WorldGenerator& generator = world_.GetGenerator();
-  // The hedgehogs stay on the floor of the track and out of the water
+  // The hedgehogs stay on the floor of the track, out of the water
+  // and stop beside the trail
   Hedgehog::Ground ground = Hedgehog::TrackFloor(generator);
+  Hedgehog::RestingPlace beside_trail = Hedgehog::BesideTrail(generator);
   for (std::size_t i = 0; i < homes.hedgehogs.size(); ++i) {
-    hedgehogs_.emplace_back(homes.hedgehogs[i],
-                            Hedgehog::StartDirection(static_cast<int>(i)),
-                            Hedgehog::SeedOf(static_cast<int>(i)), ground);
+    hedgehogs_.emplace_back(
+        homes.hedgehogs[i], Hedgehog::StartDirection(static_cast<int>(i)),
+        Hedgehog::SeedOf(static_cast<int>(i)), ground, beside_trail);
   }
   // Running into one knocks the bear over (ouch, the spines)
   Actor spiny;

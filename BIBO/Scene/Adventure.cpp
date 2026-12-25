@@ -52,6 +52,12 @@ const char* PlaceName(world::PointOfInterest::Kind kind) {
       return "The standing stones";
     case Kind::kCliffView:
       return "The view from the cliff";
+    case Kind::kLookout:
+      return "The lookout above the bay";
+    case Kind::kBay:
+      return "The bay";
+    case Kind::kDen:
+      return "The den between the boulders";
   }
   return "";
 }

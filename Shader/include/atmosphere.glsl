@@ -1,25 +1,22 @@
 #ifndef ATMOSPHERE_GLSL
 #define ATMOSPHERE_GLSL
 //The sky of the island: the golden light of a low polar sun under a deep blue sky, a few clouds and polar lights (aurora) in the north.
+//Its colors change with the time of the day (BIBO/World/DayCycle.cpp).
 //Used for the environment cube map (sky_environment.frag), which lights the scene, and for the background (sky.frag).
 #include "frame.glsl"
 #include "noise.glsl"
 
-const vec3 ZENITH = vec3(0.045, 0.13, 0.42);
-const vec3 HORIZON = vec3(0.40, 0.56, 0.86);
-//The haze close to the horizon: golden below the sun, a pink band on the other side (where the air is still lit)
-const vec3 WARM_HORIZON = vec3(1.30, 0.74, 0.36);
-const vec3 PINK_HORIZON = vec3(0.86, 0.60, 0.70);
+//The sky at the horizon on a sunny day (the ground below is as bright as the sky)
+const vec3 DAY_HORIZON = vec3(0.40, 0.56, 0.86);
 const vec3 GROUND = vec3(0.045, 0.06, 0.06);
 const float SKY_BRIGHTNESS = 1.15;
 
 /**
-* Horizontal axes of the aurora: it is in the "north", opposite of the sun
+* Horizontal axes of the aurora: it is in the north, where the sun never is
 */
 void auroraAxes(out vec2 north, out vec2 east)
 {
-	vec2 toSun = sunDirection().xz;
-	north = length(toSun) > 1e-3 ? -normalize(toSun) : vec2(0.0, -1.0);
+	north = vec2(-0.643, -0.766);
 	east = vec2(north.y, -north.x);
 }
 
@@ -28,22 +25,25 @@ void auroraAxes(out vec2 north, out vec2 east)
 */
 vec3 skyGradient(vec3 direction)
 {
-	vec3 L = sunDirection();
+	vec3 L = frame.sunPosition.xyz;
 	float up = max(direction.y, 0.0);
-	vec3 color = mix(HORIZON, ZENITH, pow(up, 0.5));
+	vec3 color = mix(frame.skyHorizon.rgb, frame.skyZenith.rgb, pow(up, 0.5));
 	float horizonBand = pow(1.0 - up, 7.0);
 	float towardsSun = max(dot(direction, L), 0.0);
-	//Haze at the horizon: around the compass from the side of the sun (1) to the opposite one (-1)
+	//Haze at the horizon, golden below the sun, a pink band on the other side (where the air is still lit): around the compass from the side of the sun (1) to the opposite one (-1)
 	float side = dot(normalize(direction.xz + vec2(1e-5, 0.0)), normalize(L.xz + vec2(1e-5, 0.0)));
-	color = mix(color, WARM_HORIZON, horizonBand * pow(0.5 + 0.5 * side, 3.0) * 0.8);
-	color = mix(color, PINK_HORIZON, horizonBand * pow(0.5 - 0.5 * side, 2.0) * 0.4);
+	color = mix(color, frame.skyWarmHorizon.rgb, horizonBand * pow(0.5 + 0.5 * side, 3.0) * 0.8);
+	color = mix(color, frame.skyPinkHorizon.rgb, horizonBand * pow(0.5 - 0.5 * side, 2.0) * 0.4);
 	//Glow around the sun (scattering in the air)
-	vec3 sun = frame.sunColorNormalMapping.rgb;
+	vec3 sun = frame.sunGlow.rgb;
 	color += sun * (0.025 * pow(towardsSun, 6.0) + 0.09 * pow(towardsSun, 48.0) + 0.35 * pow(towardsSun, 400.0));
+	//... and around the moon
+	float towardsMoon = max(dot(direction, frame.moonPosition.xyz), 0.0);
+	color += vec3(0.50, 0.68, 1.0) * frame.moonPosition.w * frame.skyZenith.w * (0.03 * pow(towardsMoon, 24.0) + 0.10 * pow(towardsMoon, 350.0));
 	//Below the horizon: the sea and the land far away
 	if (direction.y < 0.0)
 	{
-		color = mix(color * 0.9, GROUND, smoothstep(0.0, 0.2, -direction.y));
+		color = mix(color * 0.9, GROUND * frame.skyHorizon.g / DAY_HORIZON.g, smoothstep(0.0, 0.2, -direction.y));
 	}
 	return color * SKY_BRIGHTNESS;
 }
@@ -65,11 +65,11 @@ vec4 clouds(vec3 direction)
 	float veil = smoothstep(0.5, 0.8, fbm(position * 0.45 + vec2(7.3, -2.1), 4)) * 0.28;
 	float coverage = max(cumulus, veil) * smoothstep(0.015, 0.16, direction.y);
 	//Lit from the sun: golden towards it (with a bright lining), cream away from it, violet blue where they are thick
-	float towardsSun = max(dot(direction, sunDirection()), 0.0);
+	float towardsSun = max(dot(direction, frame.sunPosition.xyz), 0.0);
 	float thickness = smoothstep(0.56, 0.9, heap);
 	vec3 lit = mix(vec3(1.02, 0.90, 0.84), vec3(1.25, 0.92, 0.62), towardsSun * towardsSun) * (1.0 + 0.4 * pow(towardsSun, 6.0));
-	vec3 shaded = vec3(0.42, 0.50, 0.66);
-	vec3 color = mix(lit, shaded, thickness * 0.75) * SKY_BRIGHTNESS;
+	vec3 shaded = vec3(0.42, 0.50, 0.66) * frame.skyHorizon.rgb / DAY_HORIZON;
+	vec3 color = mix(lit * frame.cloudLight.rgb, shaded, thickness * 0.75) * SKY_BRIGHTNESS;
 	return vec4(color, coverage * 0.9);
 }
 
@@ -123,15 +123,15 @@ vec3 aurora(vec3 direction, int steps)
 }
 
 /**
-* Everything but the disk of the sun
+* Everything but the disks of the sun and the moon and the stars, a: how much of them the clouds let through
 */
-vec3 skyColor(vec3 direction, int auroraSteps)
+vec4 skyColor(vec3 direction, int auroraSteps)
 {
 	vec3 color = skyGradient(direction);
 	vec4 cloud = clouds(direction);
 	//The polar lights shine through the gaps of the clouds
 	color += aurora(direction, auroraSteps) * (1.0 - cloud.a);
-	return mix(color, cloud.rgb, cloud.a);
+	return vec4(mix(color, cloud.rgb, cloud.a), 1.0 - cloud.a);
 }
 
 #endif

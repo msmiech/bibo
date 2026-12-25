@@ -207,6 +207,7 @@ TEST_CASE("The blurred levels of every face of the sky follow the face",
   // their levels
   uniforms.sun_direction_shadows =
       glm::vec4(glm::normalize(glm::vec3(-0.3f, 0.9f, 0.2f)), 1.0f);
+  uniforms.sun_position = uniforms.sun_direction_shadows;
   frame.Upload(uniforms);
   for (int update = 0; update < 6; ++update) {
     sky.Update();

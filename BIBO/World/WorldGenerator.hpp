@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "Landmarks.hpp"
+#include "TrackLayout.hpp"
 #include "TrackPath.hpp"
 #include "TrackTerrain.hpp"
 
@@ -170,6 +171,16 @@ class WorldGenerator {
    */
   const Landmarks& GetLandmarks() const { return *landmarks_; }
   /**
+   * What stands along the race track
+   */
+  const TrackLayout& GetLayout() const { return *layout_; }
+  /**
+   * The bay: the direction to its middle and to the headland beside it, seen
+   * from the middle of the island
+   */
+  static glm::vec2 GetBayDirection();
+  static glm::vec2 GetHeadlandDirection();
+  /**
    * Where the mountains are highest (about)
    */
   std::vector<glm::vec2> GetMountainPeaks() const;
@@ -203,6 +214,7 @@ class WorldGenerator {
   std::vector<Cave> caves_;
   // null while they are made (the height is the natural height then)
   std::unique_ptr<Landmarks> landmarks_;
+  std::unique_ptr<TrackLayout> layout_;
   std::vector<KeepClear> keep_clear_;
   float sea_level_;
   glm::vec2 center_;

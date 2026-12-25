@@ -7,13 +7,11 @@
 #include "Scene/RaceQuest.hpp"
 #include "Scene/Salmon.hpp"
 #include "TestSupport.hpp"
-#include "World/TrackTerrain.hpp"
 #include "World/WorldGenerator.hpp"
 
 using bibo::test::NodeModelMatrix;
 using bibo::test::SharedWorldGenerator;
 using bibo::test::TrackNode;
-using bibo::test::TrackScene;
 
 using bibo::scene::Hedgehog;
 using bibo::scene::WaterPool;
@@ -126,33 +124,39 @@ TEST_CASE("The route of runners goes along the trail and around the water",
 }
 
 TEST_CASE(
-    "The hedgehogs live where the rocks of the track were and stay on the "
-    "floor of the track",
+    "The hedgehogs live beside the trail, stay on the floor of the track and "
+    "do "
+    "not stop on the trail",
     "[assets][world][animals]") {
   const int index = GENERATE(range(0, 12));
-  vec3 rock;
-  float radius;
-  REQUIRE(bibo::world::TrackTerrain::NodeSphere(
-      TrackScene(), ("Rock" + std::to_string(index + 1)).c_str(), rock,
-      radius));
-  const vec2 home(rock.x, rock.z);
-  Hedgehog::Ground ground = Hedgehog::TrackFloor(SharedWorldGenerator());
+  const bibo::world::WorldGenerator& generator = SharedWorldGenerator();
+  const std::vector<vec2> homes = generator.GetLayout().ChooseHomes(12);
+  REQUIRE(homes.size() == 12);
+  const vec2 home = homes[index];
+  Hedgehog::Ground ground = Hedgehog::TrackFloor(generator);
+  Hedgehog::RestingPlace beside_trail = Hedgehog::BesideTrail(generator);
   float height;
   CAPTURE(index, home);
+  REQUIRE(beside_trail(home));
   REQUIRE(ground(home, height));
 
   Hedgehog hedgehog(home, Hedgehog::StartDirection(index),
-                    Hedgehog::SeedOf(index), ground);
-  // on the ground, not floating like the rocks
+                    Hedgehog::SeedOf(index), ground, beside_trail);
   CHECK(std::abs(hedgehog.GetPosition().y - height) < 1e-4f);
+  int stopped = 0;
   for (int i = 0; i < 60 * 60; ++i) {
     hedgehog.Update(1.0f / 60.0f);
     vec3 position = hedgehog.GetPosition();
+    if (!hedgehog.IsWalking()) {
+      ++stopped;
+      REQUIRE(beside_trail(vec2(position.x, position.z)));
+    }
     REQUIRE(ground(vec2(position.x, position.z), height));
     REQUIRE(std::abs(position.y - height) < 0.3f);
     REQUIRE(glm::distance(vec2(position.x, position.z), home) <=
             Hedgehog::kHomeRadius + 0.5f);
   }
+  CHECK(stopped > 0);
 }
 
 TEST_CASE(

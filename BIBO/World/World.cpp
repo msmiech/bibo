@@ -45,20 +45,11 @@ float VegetationDetail(int level) {
 }
 }  // namespace
 
-Atmosphere Atmosphere::PolarDay(float elevation, float azimuth) {
-  Atmosphere atmosphere;
-  float e = glm::radians(elevation), a = glm::radians(azimuth);
-  atmosphere.to_sun = glm::vec3(std::cos(e) * std::sin(a), std::sin(e),
-                                std::cos(e) * std::cos(a));
-  atmosphere.sun_color = glm::vec3(1.0f, 0.78f, 0.50f) * 5.6f;
-  return atmosphere;
-}
-
 World::World(const aiScene& track, glm::vec2 start, glm::vec2 start_direction,
              const std::vector<glm::vec2>& checkpoints,
              const std::vector<KeepClear>& keep_clear,
              physics::PhysicsWorld* physics_world)
-    : atmosphere_(Atmosphere::PolarDay()),
+    : atmosphere_(DayCycle::AtmosphereAt(DayCycle::kMorning)),
       wind_(atmosphere_.wind_direction, atmosphere_.wind_strength),
       waves_(atmosphere_.wind_direction),
       low_detail_(render::IsSoftwareRenderer()) {
@@ -250,11 +241,32 @@ void World::FillFrameUniforms(render::FrameUniforms& uniforms) const {
       glm::vec4(atmosphere_.fog_density, atmosphere_.fog_falloff,
                 generator_->GetSeaLevel(), atmosphere_.fog_maximum);
   uniforms.wind = glm::vec4(wind_.GetDirection(), wind_.GetStrength(), 0.0f);
+  uniforms.sun_position =
+      glm::vec4(glm::normalize(atmosphere_.sun_position), 1.0f);
+  uniforms.moon_position =
+      glm::vec4(glm::normalize(atmosphere_.moon_position), atmosphere_.moon);
+  uniforms.sky_zenith = glm::vec4(atmosphere_.zenith, atmosphere_.stars);
+  uniforms.sky_horizon = glm::vec4(atmosphere_.horizon, 0.0f);
+  uniforms.sky_warm_horizon = glm::vec4(atmosphere_.warm_horizon, 0.0f);
+  uniforms.sky_pink_horizon = glm::vec4(atmosphere_.pink_horizon, 0.0f);
+  uniforms.sun_glow = glm::vec4(atmosphere_.sun_glow, 0.0f);
+  uniforms.cloud_light = glm::vec4(atmosphere_.cloud_light, 0.0f);
   foliage_.FillFrameUniforms(uniforms);
   ground_fog_.FillFrameUniforms(uniforms);
+  uniforms.ground_fog.x *= atmosphere_.ground_fog;
   uniforms.world_map =
       glm::vec4(world_map_origin_, world_map_size_, generator_->GetSeaLevel());
   uniforms.shadow_settings.y = atmosphere_.fog_sun_scattering;
+}
+
+void World::SetAtmosphere(const Atmosphere& atmosphere) {
+  // A step of the clock changes the sky a little, one face of its cube map per
+  // frame follows. After a jump (e.g. a new game) all of it is new.
+  const float jump = 0.02f;
+  if (glm::distance(atmosphere.sun_position, atmosphere_.sun_position) > jump) {
+    sky_->Invalidate();
+  }
+  atmosphere_ = atmosphere;
 }
 
 void World::PrepareFrame() {

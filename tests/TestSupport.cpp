@@ -71,10 +71,7 @@ const std::vector<ShaderProgram>& GameShaderPrograms() {
 
 const std::vector<std::string>& GameNodeNames() {
   static const std::vector<std::string> kNames = {
-      "BearBody", "Boden",  "FinishLine", "Torus",  "Water",  "Cube",
-      "Rock1",    "Rock2",  "Rock3",      "Rock4",  "Rock5",  "Rock6",
-      "Rock7",    "Rock8",  "Rock9",      "Rock10", "Rock11", "Rock12",
-      "Pfeil0",   "Pfeil1", "Pfeil2",     "Pfeil3"};
+      "BearBody", "Boden", "FinishLine", "Torus", "Water", "Pfeil0"};
   return kNames;
 }
 
@@ -124,15 +121,10 @@ const world::WorldGenerator& SharedWorldGenerator() {
     REQUIRE(world::TrackTerrain::NodeSphere(TrackScene(), "Water", water,
                                             water_radius));
     description.sea_level = water.y;
-    std::vector<std::string> keep = {"FinishLine", "Cube",   "Torus", "Pfeil0",
-                                     "Pfeil1",     "Pfeil2", "Pfeil3"};
-    for (int i = 1; i <= 12; ++i) {
-      keep.push_back("Rock" + std::to_string(i));
-    }
-    for (const std::string& name : keep) {
+    for (const char* name : {"FinishLine", "Torus"}) {
       world::KeepClear object;
-      REQUIRE(world::TrackTerrain::NodeSphere(TrackScene(), name.c_str(),
-                                              object.center, object.radius));
+      REQUIRE(world::TrackTerrain::NodeSphere(TrackScene(), name, object.center,
+                                              object.radius));
       description.keep_clear.push_back(object);
     }
     return std::make_unique<world::WorldGenerator>(std::move(description));

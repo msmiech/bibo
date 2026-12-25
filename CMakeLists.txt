@@ -394,6 +394,10 @@ add_library(bibo_core STATIC
 	BIBO/World/SkyRenderer.hpp
 	BIBO/World/TerrainRenderer.cpp
 	BIBO/World/TerrainRenderer.hpp
+	BIBO/World/DayCycle.cpp
+	BIBO/World/TrackLayout.cpp
+	BIBO/World/DayCycle.hpp
+	BIBO/World/TrackLayout.hpp
 	BIBO/World/TrackPath.cpp
 	BIBO/World/TrackPath.hpp
 	BIBO/World/TrackTerrain.cpp
@@ -478,8 +482,7 @@ set(BIBO_ASSET_FILES
 	Model/readme.txt
 	Model/SnowTerrain/track1.dae
 	Model/BearCub/BearCub.glb
-	Texture/wood16.jpg
-	Texture/wood16n.jpg)
+	Texture/wood16.jpg)
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.26)
 	set(BIBO_COPY_DIRECTORY copy_directory_if_different)
 else()

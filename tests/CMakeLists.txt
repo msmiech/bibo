@@ -16,6 +16,7 @@ add_executable(bibo_tests
 	unit/AnimalsTest.cpp
 	unit/AnimationTest.cpp
 	unit/CharacterControllerTest.cpp
+	unit/DayCycleTest.cpp
 	unit/DemoScriptTest.cpp
 	unit/EffectsTest.cpp
 	unit/EncountersTest.cpp
@@ -49,6 +50,7 @@ add_executable(bibo_tests
 	assets/BearModelTest.cpp
 	assets/PlacesTest.cpp
 	assets/TrackAssetTest.cpp
+	assets/TrackLayoutTest.cpp
 	assets/TrackPhysicsTest.cpp
 	assets/WorldTest.cpp
 	# Need an OpenGL 4.3 context, skipped if there is none (e.g. no display)

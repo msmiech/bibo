@@ -52,7 +52,7 @@ class Actors {
    * on the island)
    */
   struct Homes {
-    std::vector<glm::vec2> hedgehogs;  // where the rocks of the track are
+    std::vector<glm::vec2> hedgehogs;  // beside the trail of the track
     // the beaver next to the starting line (on the ground), where it looks
     glm::vec3 beaver = glm::vec3(0.0f);
     glm::vec3 beaver_direction = glm::vec3(0.0f, 0.0f, 1.0f);
@@ -155,8 +155,8 @@ class Actors {
 
  private:
   /**
-   * The hedgehogs live where the rocks of the track were, the salmon in the
-   * water on the track
+   * The hedgehogs live beside the trail of the track, the salmon in the water
+   * on it
    */
   void InitHedgehogs(const Homes& homes);
   /**
